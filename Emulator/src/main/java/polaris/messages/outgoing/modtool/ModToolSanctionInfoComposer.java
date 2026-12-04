@@ -50,6 +50,9 @@ public class ModToolSanctionInfoComposer extends MessageComposer {
                         modToolSanctions.getSanctionLevelItem(item.sanctionLevel + 1);
 
                 if (item.probationTimestamp > 0) {
+                    int now = Emulator.getIntUnixTimestamp();
+                    // The client turns these hours into "days left"; a fixed 0 always read as one day.
+                    int probationHoursLeft = ModToolSanctions.probationHoursLeft(item.probationTimestamp, now);
                     probationEndTime = new Date((long) item.probationTimestamp * 1000);
 
                     probationStartTime = Date.from(probationEndTime
@@ -68,8 +71,7 @@ public class ModToolSanctionInfoComposer extends MessageComposer {
 
                     this.response.appendBoolean(
                             prevItem != null && prevItem.probationTimestamp > 0); // has prev sanction
-                    this.response.appendBoolean(
-                            item.probationTimestamp >= Emulator.getIntUnixTimestamp()); // is on probation
+                    this.response.appendBoolean(item.probationTimestamp >= now); // is on probation
                     this.response.appendString(
                             modToolSanctions.getSanctionType(modToolSanctionLevelItem)); // current sanction type
                     this.response.appendInt(
@@ -80,7 +82,7 @@ public class ModToolSanctionInfoComposer extends MessageComposer {
                             probationStartTime == null
                                     ? Emulator.getDate().toString()
                                     : probationStartTime.toString()); // probation start time
-                    this.response.appendInt(0); // unused - reserved protocol value
+                    this.response.appendInt(probationHoursLeft); // probation hours left
                     this.response.appendString(
                             modToolSanctions.getSanctionType(nextModToolSanctionLevelItem)); // next sanction type
                     this.response.appendInt(modToolSanctions.getTimeOfSanction(
@@ -111,7 +113,7 @@ public class ModToolSanctionInfoComposer extends MessageComposer {
         this.response.appendInt(30); // unused - reserved protocol value
         this.response.appendString("cfh.reason.EMPTY"); // reason
         this.response.appendString(Emulator.getDate().toString()); // probation start time
-        this.response.appendInt(0); // unused - reserved protocol value
+        this.response.appendInt(0); // probation hours left
         this.response.appendString("ALERT"); // next sanction type
         this.response.appendInt(0); // time to be applied in next sanction (in hours)
         this.response.appendInt(30); // unused - reserved protocol value

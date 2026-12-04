@@ -108,6 +108,18 @@ public class ModToolSanctions {
     }
 
     /**
+     * The whole hours left of a probation that ends at {@code probationTimestamp}, seen at {@code now} (both unix
+     * seconds); zero once it has ended or when there is none. The client shows these hours as days left.
+     */
+    public static int probationHoursLeft(int probationTimestamp, int now) {
+        if (probationTimestamp <= now) {
+            return 0;
+        }
+
+        return (int) (((long) probationTimestamp - now) / 3600);
+    }
+
+    /**
      * The sanctions of one user, oldest first, keyed by the user id. Every call builds its own map: a map shared
      * between calls was cleared by one caller while another was still reading it.
      */
