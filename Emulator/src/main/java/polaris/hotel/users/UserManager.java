@@ -24,6 +24,7 @@ import polaris.hotel.habbicons.HabbiconService;
 import polaris.hotel.modtool.ModToolBan;
 import polaris.hotel.permissions.Permission;
 import polaris.hotel.permissions.PermissionAuditLog;
+import polaris.hotel.permissions.PermissionsManager;
 import polaris.hotel.permissions.Rank;
 import polaris.hotel.permissions.TemporaryRanks;
 import polaris.hotel.users.inventory.BadgesComponent;
@@ -348,10 +349,12 @@ public class UserManager {
     public void setRank(int userId, int rankId, int actorId, String actorName, String via) throws Exception {
         User user = this.getUser(userId);
 
-        if (!Emulator.getGameEnvironment().getPermissionsManager().rankExists(rankId)) {
+        PermissionsManager permissions = Emulator.getGameEnvironment().getPermissionsManager();
+
+        if (!permissions.rankExists(rankId)) {
             throw new Exception("Rank ID (" + rankId + ") does not exist");
         }
-        Rank newRank = Emulator.getGameEnvironment().getPermissionsManager().getRank(rankId);
+        Rank newRank = permissions.getRank(rankId);
         int oldRankId = user != null && user.getUserInfo().getRank() != null
                 ? user.getUserInfo().getRank().getId()
                 : storedRankId(userId);
@@ -372,9 +375,7 @@ public class UserManager {
         // An online user's badges change below; an offline user's only in the database. Without this, a
         // temporary VIP rank that ended while the user was away left them the VIP badge for good.
         if (user == null) {
-            Rank oldRank = Emulator.getGameEnvironment().getPermissionsManager().rankExists(oldRankId)
-                    ? Emulator.getGameEnvironment().getPermissionsManager().getRank(oldRankId)
-                    : null;
+            Rank oldRank = permissions.rankExists(oldRankId) ? permissions.getRank(oldRankId) : null;
             storeOfflineRankBadges(userId, rankBadges(oldRank == null ? "" : oldRank.getBadge(), newRank.getBadge()));
         }
 
