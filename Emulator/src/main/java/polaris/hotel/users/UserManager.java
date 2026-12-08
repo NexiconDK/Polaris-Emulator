@@ -26,6 +26,7 @@ import polaris.hotel.permissions.Permission;
 import polaris.hotel.permissions.PermissionAuditLog;
 import polaris.hotel.permissions.Rank;
 import polaris.hotel.permissions.TemporaryRanks;
+import polaris.hotel.users.inventory.BadgesComponent;
 import polaris.messages.ServerMessage;
 import polaris.messages.outgoing.catalog.CatalogModeComposer;
 import polaris.messages.outgoing.catalog.CatalogUpdatedComposer;
@@ -368,6 +369,15 @@ public class UserManager {
             TemporaryRanks.clear(userId);
         }
 
+        // An online user's badges change below; an offline user's only in the database. Without this, a
+        // temporary VIP rank that ended while the user was away left them the VIP badge for good.
+        if (user == null) {
+            Rank oldRank = Emulator.getGameEnvironment().getPermissionsManager().rankExists(oldRankId)
+                    ? Emulator.getGameEnvironment().getPermissionsManager().getRank(oldRankId)
+                    : null;
+            storeOfflineRankBadges(userId, rankBadges(oldRank == null ? "" : oldRank.getBadge(), newRank.getBadge()));
+        }
+
         if (user != null && user.getUserStats() != null) {
             Rank oldRank = user.getUserInfo().getRank();
             if (!oldRank.getBadge().isEmpty()) {
@@ -403,14 +413,55 @@ public class UserManager {
             user.getClient().sendResponse(new MarketplaceConfigComposer());
             user.getClient().sendResponse(new GiftConfigurationComposer());
             user.getClient().sendResponse(new RecyclerLogicComposer());
-            user.alert(Emulator.getTexts()
-                    .getValue("commands.generic.cmd_give_rank.new_rank")
-                    .replace("id", newRank.getName()));
+            user.alert(rankChangedText(
+                    Emulator.getTexts().getValue("commands.generic.cmd_give_rank.new_rank"), newRank.getName()));
         }
 
         PermissionAuditLog.rankSet(actorId, actorName, userId, oldRankId, rankId, via);
 
         Emulator.getPluginManager().fireEvent(new UserRankChangedEvent(user));
+    }
+
+    /**
+     * The text a user gets when their rank changes. Only the placeholder {@code %id%} is replaced: the letters "id"
+     * used to be, so the user read "%VIP%" and any word with "id" in it got the rank's name.
+     */
+    static String rankChangedText(String template, String rankName) {
+        return template.replace("%id%", rankName);
+    }
+
+    /** The rank badges to take away from and give to a user whose rank changes. */
+    record RankBadges(List<String> remove, List<String> add) {}
+
+    /** The same rules as for an online user: the old rank's badge goes, the new rank's badge comes. */
+    static RankBadges rankBadges(String oldBadge, String newBadge) {
+        String before = oldBadge == null ? "" : oldBadge.trim();
+        String after = newBadge == null ? "" : newBadge.trim();
+        boolean same = !before.isEmpty() && before.equalsIgnoreCase(after);
+
+        return new RankBadges(
+                before.isEmpty() || same ? List.of() : List.of(before), after.isEmpty() ? List.of() : List.of(after));
+    }
+
+    /** Changes the rank badges of a user who is not in the hotel. The badges are loaded at their next login. */
+    private static void storeOfflineRankBadges(int userId, RankBadges badges) {
+        for (String code : badges.remove()) {
+            BadgesComponent.deleteBadge(userId, code);
+        }
+
+        for (String code : badges.add()) {
+            try {
+                SqlQueries.update(
+                        "INSERT INTO users_badges (user_id, slot_id, badge_code) SELECT ?, 0, ? FROM DUAL"
+                                + " WHERE NOT EXISTS (SELECT 1 FROM users_badges WHERE user_id = ? AND badge_code = ?)",
+                        userId,
+                        code,
+                        userId,
+                        code);
+            } catch (SqlQueries.DataAccessException e) {
+                LOGGER.error("Could not give rank badge {} to offline user {}", code, userId, e);
+            }
+        }
     }
 
     private static int storedRankId(int userId) {
