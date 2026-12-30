@@ -16,5 +16,53 @@
         "header": 848,
         "name": "WIRED_CINEMATIC_OPERATIONS",
         "reason": "New packet, previously unpaired on the renderer side: each operation carries a parameter list of its own length and only the speech operation (code 80) adds a text, so the field list depends on the data and neither analyzer can fix it as a contract."
+    },
+    {
+        "direction": "client_to_server",
+        "header": 2196,
+        "name": "WIRED_UI_UPDATE_CONFIGURATION",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in IfStmt inside read"
+    },
+    {
+        "direction": "client_to_server",
+        "header": 2562,
+        "name": "GET_GROUP_LIST",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: TypeScript analyzer: Outgoing value GROUP_LIST_CHUNK_SIZE has no statically resolvable wire type"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 265,
+        "name": "GROUP_MEMBER",
+        "reason": "Taken over with upstream's guild code (Polaris 4.2.156), which exempts it: TypeScript analyzer: Data-dependent packet operations in IfStatement inside parse"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 1022,
+        "name": "GROUP_INVITATION_CHANGED",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in IfStmt inside composeInternal"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 1271,
+        "name": "WIRED_UI_SHOW",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in IfStmt inside write"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 2354,
+        "name": "GROUP_INVITATION_ACTION_RESULT",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in IfStmt inside composeInternal; TypeScript analyzer: Data-dependent packet operations in IfStatement inside parse"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 9486,
+        "name": "WIRED_UI_CONFIGURATION",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in IfStmt inside write"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 9501,
+        "name": "GROUP_LIST_RESULT",
+        "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in SwitchStmt inside composeInternal; TypeScript analyzer: Data-dependent packet operations in ForStatement inside parse"
     }
 ]

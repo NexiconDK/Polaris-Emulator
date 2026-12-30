@@ -117,9 +117,9 @@ class RoomChatManagerTalkTest {
                 .thenAnswer(invocation -> tile(invocation.getArgument(0), invocation.getArgument(1)));
         when(special.getItemsOfType(InteractionMuteArea.class)).thenReturn(this.muteAreas);
         when(special.getItemsOfType(InteractionTalkingFurniture.class)).thenReturn(this.talkingFurni);
-        when(special.tentAt(any())).thenAnswer(invocation -> this.tent);
-        when(this.room.getUsers()).thenAnswer(invocation -> new ArrayList<>(this.people.values()));
-        when(this.room.getCurrentUsers()).thenAnswer(invocation -> {
+        when(special.tentAt(any())).thenAnswer(_ -> this.tent);
+        when(this.room.getUsers()).thenAnswer(_ -> new ArrayList<>(this.people.values()));
+        when(this.room.getCurrentUsers()).thenAnswer(_ -> {
             java.util.concurrent.ConcurrentHashMap<Integer, User> map = new java.util.concurrent.ConcurrentHashMap<>();
             int id = 1;
             for (User user : this.people.values()) map.put(id++, user);
@@ -128,8 +128,8 @@ class RoomChatManagerTalkTest {
         when(this.room.hasRights(any(User.class)))
                 .thenAnswer(invocation -> this.withRights.contains(invocation.getArgument(0)));
         when(this.room.isOwner(any(User.class))).thenReturn(false);
-        when(this.room.isMuted()).thenAnswer(invocation -> this.roomMuted);
-        when(this.room.getChatProtection()).thenAnswer(invocation -> this.chatProtection);
+        when(this.room.isMuted()).thenAnswer(_ -> this.roomMuted);
+        when(this.room.getChatProtection()).thenAnswer(_ -> this.chatProtection);
         when(this.room.getChatDistance()).thenReturn(5);
         doAnswer(invocation -> this.record("room.unIdle(" + nameOf(invocation.getArgument(0)) + ")"))
                 .when(this.room)
@@ -219,7 +219,7 @@ class RoomChatManagerTalkTest {
         }));
 
         RaidProtectionManager raids = mock(RaidProtectionManager.class);
-        when(raids.onChat(any(), any())).thenAnswer(invocation -> this.raid);
+        when(raids.onChat(any(), any())).thenAnswer(_ -> this.raid);
         MockedStatic<RaidProtectionManager> raidStatic = mockStatic(RaidProtectionManager.class);
         raidStatic.when(RaidProtectionManager::get).thenReturn(raids);
         this.statics.add(raidStatic);
@@ -262,6 +262,17 @@ class RoomChatManagerTalkTest {
         this.suppressSays = true;
         speaker.getUserStats().chatCounter.set(0);
         this.say("speech visibility / hidden by the trigger", speaker, "hello", RoomChatType.TALK);
+        this.person("faraway", 12, 12);
+        this.onUserSays = () -> WiredSpeechVisibility.note(
+                speaker.getRoomUnit(),
+                "hello",
+                Set.of(
+                        audience.getRoomUnit().getId(),
+                        this.people.get("faraway").getRoomUnit().getId()),
+                4);
+        speaker.getUserStats().chatCounter.set(0);
+        this.say("speech visibility / hidden and shouted, one out of reach", speaker, "hello", RoomChatType.SHOUT);
+        this.people.remove("faraway");
         this.suppressSays = false;
         this.onUserSays = () -> WiredSpeechVisibility.note(speaker.getRoomUnit(), "another line", Set.of(), 1);
         speaker.getUserStats().chatCounter.set(0);
@@ -348,10 +359,10 @@ class RoomChatManagerTalkTest {
     void theRoomWordFilter() throws Exception {
         User speaker = this.person("speaker", 3, 3);
         this.person("listener", 4, 3);
-        filterWords(this.chat).add("darn");
-        this.say("filter / masked", speaker, "Darn it, darn", RoomChatType.TALK);
+        filterWords(this.chat).add("test1");
+        this.say("filter / masked", speaker, "Test1 it, test1", RoomChatType.TALK);
         this.grant(speaker, Permission.ACC_CHAT_NO_FILTER);
-        this.say("filter / speaker exempt", speaker, "darn it", RoomChatType.TALK);
+        this.say("filter / speaker exempt", speaker, "test1 it", RoomChatType.TALK);
     }
 
     @Test
@@ -580,7 +591,7 @@ class RoomChatManagerTalkTest {
         this.constructions.add(mockConstruction(type, (composer, context) -> {
             String detail = context.arguments().isEmpty()
                     ? ""
-                    : describeComposerArgument(context.arguments().get(0));
+                    : describeComposerArgument(context.arguments().getFirst());
             ServerMessage message = message(name + "(" + detail + ")");
             when(composer.compose()).thenReturn(message);
         }));
@@ -680,7 +691,7 @@ class RoomChatManagerTalkTest {
     }
 
     private void grant(User user, String permission) {
-        this.permissions.computeIfAbsent(user, ignored -> new HashSet<>()).add(permission);
+        this.permissions.computeIfAbsent(user, _ -> new HashSet<>()).add(permission);
     }
 
     private UserItem talkingFurni(String name, int x, int y, String state) {
@@ -691,7 +702,7 @@ class RoomChatManagerTalkTest {
         when(item.getX()).thenReturn((short) x);
         when(item.getY()).thenReturn((short) y);
         String[] extradata = {state};
-        when(item.getExtradata()).thenAnswer(invocation -> extradata[0]);
+        when(item.getExtradata()).thenAnswer(_ -> extradata[0]);
         doAnswer(invocation -> {
                     extradata[0] = invocation.getArgument(0);
                     return this.record(name + ".setExtradata(" + extradata[0] + ")");
@@ -699,7 +710,7 @@ class RoomChatManagerTalkTest {
                 .when(item)
                 .setExtradata(anyString());
         try {
-            doAnswer(invocation -> this.record(name + ".onClick")).when(item).onClick(any(), any(), any());
+            doAnswer(_ -> this.record(name + ".onClick")).when(item).onClick(any(), any(), any());
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

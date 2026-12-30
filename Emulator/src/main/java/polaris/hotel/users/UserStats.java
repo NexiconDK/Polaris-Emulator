@@ -91,11 +91,13 @@ public class UserStats implements Runnable {
     public int volumeSoundboard;
     /** The WIRED sound volume (trax samples played by wired), 0-100; 100 until the player moves its slider. */
     public int volumeWired = DEFAULT_VOLUME_WIRED;
+
     public int chatMode;
     public int chatBubbleWidth;
     public int chatScrollSpeed;
     /** The chat text size (AIR chatFontSizeMode), 0-4; -1 until the player picks one. */
     public int chatFontSize = UserPreferencePackets.CHAT_FONT_SIZE_UNSET;
+
     public int onlineIndicatorPreference;
     public boolean wiredWhisperDisabled;
     /** The official wired menu preferences as {@code UserPreferencePackets.WiredMenuPreferences} encodes them; "" until saved. */
