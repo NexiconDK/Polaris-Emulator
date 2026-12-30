@@ -23,12 +23,18 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import polaris.Emulator;
+import polaris.database.SqlQueries;
 import polaris.hotel.gameclients.GameClient;
 import polaris.hotel.guilds.forums.ForumThread;
 import polaris.hotel.guilds.forums.ForumView;
+import polaris.hotel.guilds.invitations.GroupInvitation;
+import polaris.hotel.guilds.invitations.GroupInvitationManager;
+import polaris.hotel.guilds.invitations.GroupInvitationStore;
 import polaris.hotel.items.interactions.InteractionGuildFurni;
 import polaris.hotel.rooms.Room;
 import polaris.hotel.users.User;
+import polaris.hotel.users.subscriptions.Subscription;
+import polaris.messages.outgoing.guilds.GuildAcceptMemberErrorComposer;
 import polaris.messages.outgoing.guilds.GuildJoinErrorComposer;
 import polaris.messages.outgoing.guilds.forums.GuildForumDataComposer;
 
@@ -84,8 +90,8 @@ public class GuildManager {
         Set<ForumView> loaded = ConcurrentHashMap.newKeySet();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
-                PreparedStatement statement =
-                        connection.prepareStatement("SELECT * FROM guild_forum_views WHERE timestamp > ?")) {
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT user_id, guild_id, visited_at AS timestamp FROM guild_forum_views WHERE visited_at > ?")) {
             statement.setInt(1, forumViewCutoff());
             try (ResultSet set = statement.executeQuery()) {
                 while (set.next()) {
@@ -98,6 +104,35 @@ public class GuildManager {
         }
 
         this.views = loaded;
+    }
+
+    /** False once the user is in as many groups as joining allows: a group they create counts towards that limit too. */
+    public boolean mayCreateGuild(int userId) {
+        try {
+            return SqlQueries.queryOne(
+                            "SELECT COUNT(id) FROM guilds_members WHERE user_id = ? AND level_id < ?",
+                            set -> set.getInt(1),
+                            userId,
+                            GuildRank.REQUESTED.type)
+                    .map(total -> total < GroupInvitationStore.MAX_MEMBERSHIPS)
+                    .orElse(true);
+        } catch (SqlQueries.DataAccessException e) {
+            LOGGER.error("Could not count the groups of user {}", userId, e);
+            return true;
+        }
+    }
+
+    /** The user's rooms where someone was given rights: making one a group room takes those rights away. */
+    public Set<Integer> roomsWithRights(int ownerId) {
+        try {
+            return new HashSet<>(SqlQueries.query(
+                    "SELECT DISTINCT rooms.id FROM rooms INNER JOIN room_rights ON room_rights.room_id = rooms.id WHERE rooms.owner_id = ?",
+                    set -> set.getInt(1),
+                    ownerId));
+        } catch (SqlQueries.DataAccessException e) {
+            LOGGER.error("Could not read the rights in the rooms of user {}", ownerId, e);
+            return Set.of();
+        }
     }
 
     public Guild createGuild(
@@ -218,6 +253,9 @@ public class GuildManager {
         int guildId = guild.getId();
         // Read before the rows go: the members are looked up in the database.
         Set<GuildMember> members = this.getGuildMembers(guild);
+        GroupInvitationManager invitations = GroupInvitationManager.current();
+        List<GroupInvitation> pendingInvitations =
+                invitations != null ? invitations.pendingOfGuild(guildId) : List.of();
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -229,11 +267,12 @@ public class GuildManager {
                         guildId);
                 executeForGuild(connection, "DELETE FROM guilds_forums_threads WHERE guild_id = ?", guildId);
                 executeForGuild(connection, "DELETE FROM guilds_members WHERE guild_id = ?", guildId);
+                executeForGuild(connection, "DELETE FROM group_invitations WHERE guild_id = ?", guildId);
                 executeForGuild(connection, "UPDATE rooms SET guild_id = 0 WHERE guild_id = ?", guildId);
                 executeForGuild(connection, "UPDATE items SET guild_id = 0 WHERE guild_id = ?", guildId);
                 executeForGuild(connection, "DELETE FROM guilds WHERE id = ?", guildId);
                 connection.commit();
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 connection.rollback();
                 throw e;
             } finally {
@@ -260,7 +299,11 @@ public class GuildManager {
 
         if (room != null) {
             room.setGuild(0);
+            // Group admins and members kept their group rights in the room (kick, ban, build) until they left.
+            room.getRightsManager().refreshRightsInRoom();
         }
+
+        if (invitations != null) invitations.removed(pendingInvitations);
 
         this.guilds.remove(guildId);
         ForumThread.clearCacheForGuild(guildId);
@@ -276,7 +319,7 @@ public class GuildManager {
     }
 
     public void clearInactiveGuilds() {
-        List<Integer> toRemove = new ArrayList<Integer>();
+        List<Integer> toRemove = new ArrayList<>();
         synchronized (this.guilds) {
             for (Guild guild : this.guilds.values()) {
                 if (guild.lastRequested < Emulator.getIntUnixTimestamp() - 300) {
@@ -301,12 +344,13 @@ public class GuildManager {
      */
     public boolean tryJoinGuild(Guild guild, GameClient client, int userId, boolean acceptRequest) {
         boolean error = false;
+        int now = Emulator.getIntUnixTimestamp();
         if (userId == 0 && this.isBlocked(guild, client.getUser().getUserInfo().getId())) {
             client.sendResponse(new GuildJoinErrorComposer(GuildJoinErrorComposer.GROUP_CLOSED));
             return false;
         }
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
-            // Only real memberships count towards the 100 groups: pending requests and blocks are not groups joined.
+            // Only real memberships count towards the group limit: pending requests and blocks are not groups joined.
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT COUNT(id) as total FROM guilds_members WHERE user_id = ? AND level_id < ?")) {
                 if (userId == 0)
@@ -316,14 +360,15 @@ public class GuildManager {
 
                 try (ResultSet set = statement.executeQuery()) {
                     if (set.next()) {
-                        if (set.getInt(1) >= 100) {
-                            // TODO Add non acceptRequest errors. See Outgoing.GroupEditFailComposer
+                        if (set.getInt(1) >= GroupInvitationStore.MAX_MEMBERSHIPS) {
+                            // The joiner hears that they reached the limit; the admin accepting a request hears
+                            // that the member did, with the club text when that member has Habbo Club.
                             if (userId == 0)
                                 client.sendResponse(
                                         new GuildJoinErrorComposer(GuildJoinErrorComposer.GROUP_LIMIT_EXCEED));
                             else
-                                client.sendResponse(new GuildJoinErrorComposer(
-                                        GuildJoinErrorComposer.MEMBER_FAIL_JOIN_LIMIT_EXCEED_NON_HC));
+                                client.sendResponse(
+                                        new GuildJoinErrorComposer(memberLimitErrorCode(connection, userId, now)));
 
                             error = true;
                         }
@@ -337,7 +382,7 @@ public class GuildManager {
                     statement.setInt(1, guild.getId());
                     try (ResultSet set = statement.executeQuery()) {
                         if (set.next()) {
-                            if (set.getInt(1) >= 50000) {
+                            if (set.getInt(1) >= GroupInvitationStore.MAX_MEMBERS) {
                                 client.sendResponse(new GuildJoinErrorComposer(GuildJoinErrorComposer.GROUP_FULL));
                                 error = true;
                             }
@@ -382,7 +427,7 @@ public class GuildManager {
                                 "INSERT INTO guilds_members (guild_id, user_id, member_since, level_id) VALUES (?, ?, ?, ?)")) {
                             statement.setInt(1, guild.getId());
                             statement.setInt(2, client.getUser().getUserInfo().getId());
-                            statement.setInt(3, Emulator.getIntUnixTimestamp());
+                            statement.setInt(3, now);
                             statement.setInt(
                                     4,
                                     guild.getState() == GuildState.EXCLUSIVE
@@ -395,11 +440,14 @@ public class GuildManager {
                     try (PreparedStatement statement = connection.prepareStatement(
                             "UPDATE guilds_members SET level_id = ?, member_since = ? WHERE user_id = ? AND guild_id = ? AND level_id = ?")) {
                         statement.setInt(1, GuildRank.MEMBER.type);
-                        statement.setInt(2, Emulator.getIntUnixTimestamp());
+                        statement.setInt(2, now);
                         statement.setInt(3, userId);
                         statement.setInt(4, guild.getId());
                         statement.setInt(5, GuildRank.REQUESTED.type);
                         if (statement.executeUpdate() != 1) {
+                            // The request was withdrawn, rejected or accepted by someone else meanwhile.
+                            client.sendResponse(new GuildAcceptMemberErrorComposer(
+                                    guild.getId(), GuildAcceptMemberErrorComposer.NO_LONGER_MEMBER));
                             error = true;
                         }
                     }
@@ -417,7 +465,32 @@ public class GuildManager {
             LOGGER.error("Caught SQL exception", e);
             return false;
         }
+        // A member now (not a request to an exclusive group): an invitation to this group has nothing left to do.
+        if (!error && (userId != 0 || guild.getState() != GuildState.EXCLUSIVE)) {
+            GroupInvitationManager invitations = GroupInvitationManager.current();
+            if (invitations != null) {
+                invitations.cancelFor(
+                        guild.getId(),
+                        userId != 0 ? userId : client.getUser().getUserInfo().getId());
+            }
+        }
         return !error;
+    }
+
+    /** The join error for a member that reached the group limit: the club text when that member has Habbo Club. */
+    static int memberLimitErrorCode(Connection connection, int userId, int now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT 1 FROM users_subscriptions WHERE user_id = ? AND subscription_type = ? AND active = 1"
+                        + " AND timestamp_start + duration > ? LIMIT 1")) {
+            statement.setInt(1, userId);
+            statement.setString(2, Subscription.CLUB);
+            statement.setInt(3, now);
+            try (ResultSet set = statement.executeQuery()) {
+                return set.next()
+                        ? GuildJoinErrorComposer.MEMBER_FAIL_JOIN_LIMIT_EXCEED_HC
+                        : GuildJoinErrorComposer.MEMBER_FAIL_JOIN_LIMIT_EXCEED_NON_HC;
+            }
+        }
     }
 
     /** Makes an accepted member an admin; the owner and a user who only asked to join are left as they are. */
@@ -456,7 +529,15 @@ public class GuildManager {
     }
 
     public void removeMember(Guild guild, int userId) {
-        if (guild.getOwnerId() == userId) return;
+        this.removeMemberRow(guild, userId);
+    }
+
+    /**
+     * Removes a member or a pending request; true when this call removed the row. Two staff members declining or
+     * kicking the same user at once both used to lower the guild's counts, which then drifted below the truth.
+     */
+    public boolean removeMemberRow(Guild guild, int userId) {
+        if (guild.getOwnerId() == userId) return false;
 
         User user = Emulator.getGameEnvironment().getUserManager().getUser(userId);
 
@@ -471,9 +552,10 @@ public class GuildManager {
                         "DELETE FROM guilds_members WHERE user_id = ? AND guild_id = ? LIMIT 1")) {
             statement.setInt(1, userId);
             statement.setInt(2, guild.getId());
-            statement.execute();
+            return statement.executeUpdate() > 0;
         } catch (SQLException e) {
             LOGGER.error("Caught SQL exception", e);
+            return false;
         }
     }
 
@@ -484,7 +566,15 @@ public class GuildManager {
 
     /** AIR 13 block: the member leaves the group like a kick but the row stays with the blocked rank. */
     public void blockMember(Guild guild, int userId) {
-        if (guild.getOwnerId() == userId) return;
+        this.blockMemberRow(guild, userId);
+    }
+
+    /**
+     * Blocks a member (an admin or a member row, never the owner) and says whether this call did it: two admins
+     * blocking the same member at once lowered the member count twice.
+     */
+    public boolean blockMemberRow(Guild guild, int userId) {
+        if (guild.getOwnerId() == userId) return false;
 
         User user = Emulator.getGameEnvironment().getUserManager().getUser(userId);
 
@@ -496,13 +586,16 @@ public class GuildManager {
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE guilds_members SET level_id = ? WHERE user_id = ? AND guild_id = ? LIMIT 1")) {
+                        "UPDATE guilds_members SET level_id = ? WHERE user_id = ? AND guild_id = ? AND level_id < ?"
+                                + " LIMIT 1")) {
             statement.setInt(1, GuildRank.DELETED.type);
             statement.setInt(2, userId);
             statement.setInt(3, guild.getId());
-            statement.execute();
+            statement.setInt(4, GuildRank.REQUESTED.type);
+            return statement.executeUpdate() > 0;
         } catch (SQLException e) {
             LOGGER.error("Caught SQL exception", e);
+            return false;
         }
     }
 
@@ -586,7 +679,7 @@ public class GuildManager {
     }
 
     public ArrayList<GuildMember> getGuildMembers(Guild guild, int page, int levelId, String query) {
-        ArrayList<GuildMember> guildMembers = new ArrayList<GuildMember>();
+        ArrayList<GuildMember> guildMembers = new ArrayList<>();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement = connection.prepareStatement(
@@ -652,16 +745,12 @@ public class GuildManager {
     }
 
     private String rankQuery(int level) {
-        switch (level) {
-            case 3:
-                return "AND guilds_members.level_id = " + GuildRank.DELETED.type;
-            case 2:
-                return "AND guilds_members.level_id = 3";
-            case 1:
-                return "AND (guilds_members.level_id = 0 OR guilds_members.level_id = 1)";
-            default:
-                return "AND guilds_members.level_id >= 0 AND guilds_members.level_id <= 2";
-        }
+        return switch (level) {
+            case 3 -> "AND guilds_members.level_id = " + GuildRank.DELETED.type;
+            case 2 -> "AND guilds_members.level_id = 3";
+            case 1 -> "AND (guilds_members.level_id = 0 OR guilds_members.level_id = 1)";
+            default -> "AND guilds_members.level_id >= 0 AND guilds_members.level_id <= 2";
+        };
     }
 
     public Guild getGuild(int guildId) {
@@ -692,7 +781,7 @@ public class GuildManager {
     }
 
     public List<Guild> getGuilds(int userId) {
-        List<Guild> guilds = new ArrayList<Guild>();
+        List<Guild> guilds = new ArrayList<>();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement = connection.prepareStatement(
@@ -715,7 +804,7 @@ public class GuildManager {
     }
 
     public List<Guild> getOwnedGuilds(int userId) {
-        List<Guild> guilds = new ArrayList<Guild>();
+        List<Guild> guilds = new ArrayList<>();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement = connection.prepareStatement("SELECT id FROM guilds WHERE user_id = ?")) {
@@ -737,7 +826,7 @@ public class GuildManager {
     }
 
     public List<Guild> getAllGuilds() {
-        List<Guild> guilds = new ArrayList<Guild>();
+        List<Guild> guilds = new ArrayList<>();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement =
@@ -859,9 +948,8 @@ public class GuildManager {
                 .anyMatch(v -> v.getUserId() == userId && v.getGuildId() == guildId && v.getTimestamp() > cutoff);
     }
 
+    /** Notes a visit. The row also holds the read marker, which only GuildForumMarkAsReadEvent moves: a visit reads nothing. */
     public void addView(int userId, int guildId) {
-        // The table keeps one read marker per reader and forum: a first visit sets it, later visits leave it to the
-        // read marker the client sends (GuildForumMarkAsReadEvent), so a visit never marks unread messages read.
         // Only the last week counts anywhere, so older views leave memory instead of growing forever.
         ForumView view = new ForumView(userId, guildId, Emulator.getIntUnixTimestamp());
         int cutoff = view.getTimestamp() - FORUM_VIEW_WINDOW_SECONDS;
@@ -871,7 +959,8 @@ public class GuildManager {
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "INSERT IGNORE INTO `guild_forum_views`(`user_id`, `guild_id`, `timestamp`) VALUES (?, ?, ?)")) {
+                        "INSERT INTO `guild_forum_views`(`user_id`, `guild_id`, `timestamp`, `visited_at`) VALUES (?, ?, 0, ?) "
+                                + "ON DUPLICATE KEY UPDATE `visited_at` = VALUES(`visited_at`)")) {
             statement.setInt(1, view.getUserId());
             statement.setInt(2, view.getGuildId());
             statement.setInt(3, view.getTimestamp());

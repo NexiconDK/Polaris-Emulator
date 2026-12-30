@@ -7,6 +7,7 @@ import polaris.hotel.items.interactions.InteractionWiredTrigger;
 import polaris.hotel.items.interactions.wired.WiredSettings;
 import polaris.hotel.rooms.Room;
 import polaris.hotel.rooms.RoomChatMessage;
+import polaris.hotel.rooms.RoomChatType;
 import polaris.hotel.rooms.RoomUnit;
 import polaris.hotel.users.User;
 import polaris.hotel.users.UserItem;
@@ -45,7 +46,10 @@ public class WiredTriggerUserSaysKeyword extends InteractionWiredTrigger {
         RoomUnit roomUnit = event.getActor().orElse(null);
         Room room = event.getRoom();
 
-        if (text == null || roomUnit == null || room == null || !this.matchesText(text)) {
+        if (text == null
+                || roomUnit == null
+                || room == null
+                || !(this.matchesText(text) || this.firesForWhisper(event))) {
             return false;
         }
 
@@ -78,7 +82,7 @@ public class WiredTriggerUserSaysKeyword extends InteractionWiredTrigger {
             JsonData data;
             try {
                 data = WiredManager.getGson().fromJson(wiredData, JsonData.class);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException _) {
                 // A row that cannot be read is no configuration; the defaults stand.
                 return;
             }
@@ -138,12 +142,9 @@ public class WiredTriggerUserSaysKeyword extends InteractionWiredTrigger {
     @Override
     public boolean saveData(WiredSettings settings) {
         int[] params = settings.getIntParams();
-        // Official layout: [owner only, match mode, hide the message].
         this.ownerOnly = (params.length > 0) && (params[0] == 1);
         this.matchMode = (params.length > 1) ? this.normalizeMatchMode(params[1]) : MATCH_CONTAINS;
         this.hideMessage = (params.length > 2) && (params[2] == 1);
-        // A keyword longer than a chat line could never match: it is kept as its first chat-length characters,
-        // as in Habbo. Behaviour observed in plus-emulator/PlusEMU 113363bf, reimplemented.
         String keyword = RoomChatMessage.truncateToMaximumLength(settings.getStringParam());
         this.key = (this.matchMode == MATCH_ALL_WORDS) ? "" : keyword;
 
@@ -169,6 +170,11 @@ public class WiredTriggerUserSaysKeyword extends InteractionWiredTrigger {
 
     public int getMatchMode() {
         return this.matchMode;
+    }
+
+    /** A whisper reaches wired without its words, so only the box that takes every line can fire for it. */
+    private boolean firesForWhisper(WiredEvent event) {
+        return this.matchMode == MATCH_ALL_WORDS && event.getChatType() == RoomChatType.WHISPER.ordinal();
     }
 
     private boolean matchesText(String text) {

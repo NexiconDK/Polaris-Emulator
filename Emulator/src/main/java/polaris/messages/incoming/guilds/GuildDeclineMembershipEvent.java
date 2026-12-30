@@ -42,11 +42,14 @@ public class GuildDeclineMembershipEvent extends MessageHandler {
                 GuildMember target =
                         Emulator.getGameEnvironment().getGuildManager().getGuildMember(guildId, userId);
                 if (target == null || target.getRank().type != GuildRank.REQUESTED.type) {
+                    this.client.sendResponse(new GuildRefreshMembersListComposer(guild));
                     return;
                 }
 
-                guild.decreaseRequestCount();
-                Emulator.getGameEnvironment().getGuildManager().removeMember(guild, userId);
+                // Only the decline that removed the request lowers the count: two at once took it below zero.
+                if (Emulator.getGameEnvironment().getGuildManager().removeMemberRow(guild, userId)) {
+                    guild.decreaseRequestCount();
+                }
                 this.client.sendResponse(new GuildMembersComposer(
                         guild,
                         Emulator.getGameEnvironment().getGuildManager().getGuildMembers(guild, 0, 0, ""),

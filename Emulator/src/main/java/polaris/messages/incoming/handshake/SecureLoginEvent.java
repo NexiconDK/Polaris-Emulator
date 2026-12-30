@@ -6,13 +6,17 @@ import java.util.OptionalInt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import polaris.Emulator;
+import polaris.WiredPlatform;
 import polaris.core.ConfigurationManager;
 import polaris.hotel.MaintenanceMode;
 import polaris.hotel.achievements.TalentTrackType;
 import polaris.hotel.gameclients.GameClient;
 import polaris.hotel.gameclients.GameClientManager;
 import polaris.hotel.gameclients.SessionResumeManager;
+import polaris.hotel.guilds.invitations.GroupInvitationManager;
 import polaris.hotel.habbicons.HabbiconService;
+import polaris.hotel.livecam.LivecamRuntime;
+import polaris.hotel.livecam.LivecamService;
 import polaris.hotel.messenger.Messenger;
 import polaris.hotel.modtool.ModToolSanctionItem;
 import polaris.hotel.modtool.ModToolSanctions;
@@ -174,6 +178,11 @@ public class SecureLoginEvent extends MessageHandler {
             return;
         }
 
+        if (LivecamRuntime.isLivecamTicket(sso)) {
+            this.livecamLogin(sso, visitor, limits);
+            return;
+        }
+
         // Store SSO ticket on client for grace period tracking
         this.client.setSsoTicket(sso);
         this.disposeEarlierConnection(sso);
@@ -217,6 +226,22 @@ public class SecureLoginEvent extends MessageHandler {
 
         // Skip login-only events on session resume (welcome alerts, login events, etc.)
         if (!isSessionResume) this.completeFreshLogin(user);
+    }
+
+    /** A livecam ticket: a read-only viewer, never a user. A wrong ticket counts as a failed login. */
+    private void livecamLogin(String ticket, String visitor, GameConnectionLimits limits) {
+        LivecamService.Admission admission = LivecamRuntime.login(this.client, ticket);
+        if (admission == LivecamService.Admission.OK) {
+            return;
+        }
+        if (admission == LivecamService.Admission.BAD_TICKET) {
+            limits.recordFailedLogin(
+                    visitor,
+                    GameConnectionLimits.Settings.from(WiredPlatform.configuration()),
+                    System.currentTimeMillis());
+        }
+        LOGGER.info("Refused a livecam viewer from {}: {}", visitor, admission);
+        clients().forceDisposeClient(this.client);
     }
 
     /** A connection still holding this ticket is closed, so its session parks and can be resumed below. */
@@ -399,6 +424,8 @@ public class SecureLoginEvent extends MessageHandler {
         // A CMS account's first login: the look and starter room its register page never asked for.
         FirstLoginSetup.atLogin(user, messages);
 
+        user.getUserStats().restartNuxStep();
+
         // The gift offer of the first days: the client shows it only once it is told the
         // new user experience has not been finished.
         if (!user.getUserStats().nuxReward && Emulator.getConfig().getBoolean("hotel.nux.gifts.enabled")) {
@@ -515,6 +542,10 @@ public class SecureLoginEvent extends MessageHandler {
         // Official RewardTracks push: the client never requests the tracks, the progress
         // menu ("Introduction") and its claimable-rewards badge read the pushed list.
         QuestProgressEvents.loggedIn(user);
+
+        // AIR GroupInvitationCount (1937): no request exists, the count is pushed on every authentication.
+        GroupInvitationManager invitations = GroupInvitationManager.current();
+        if (invitations != null) invitations.sendCount(user);
 
         // Official ModToolPreferences (31) round trip: replay where the moderator left the
         // issue handler window.

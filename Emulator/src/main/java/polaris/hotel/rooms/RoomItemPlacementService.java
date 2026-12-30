@@ -166,11 +166,6 @@ final class RoomItemPlacementService {
         return this.furnitureFitsAt(tile, item, rotation, checkForUnits, null);
     }
 
-    /**
-     * Like {@link #furnitureFitsAt(RoomTile, UserItem, int, boolean)}, but the user placing or moving the furni by
-     * hand does not block their own tile: Habbo lets the room owner put a tile or a block where they stand. Other
-     * avatars and wired moves still block. Behaviour observed in plus-emulator/PlusEMU cc7865e3, reimplemented.
-     */
     FurnitureMovementError furnitureFitsAt(
             RoomTile tile, UserItem item, int rotation, boolean checkForUnits, User actor) {
         RoomLayout layout = this.room.getLayout();
@@ -303,8 +298,11 @@ final class RoomItemPlacementService {
         if (RoomHanditemBlockSupport.isControllerItem(item)) {
             RoomHanditemBlockSupport.sendState(this.room);
         }
-        if (RoomChooserDisableSupport.isActiveController(item)) {
+        if (RoomChooserDisableSupport.isActiveController(item) || RoomCameraDisableSupport.isActiveController(item)) {
             RoomHanditemBlockSupport.broadcastConfigurationItemStates(this.room);
+        }
+        if (RoomKickWarsSupport.isActiveController(item)) {
+            RoomKickWarsSupport.sendState(this.room);
         }
 
         for (RoomTile occupiedTile : occupiedTiles) {

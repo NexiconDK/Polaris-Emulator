@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import polaris.Emulator;
 import polaris.hotel.gameclients.GameClient;
+import polaris.hotel.livecam.LivecamRuntime;
 import polaris.messages.incoming.Incoming;
 import polaris.messages.incoming.MessageHandler;
 import polaris.messages.incoming.UnsupportedIncoming;
@@ -81,7 +82,9 @@ import polaris.messages.incoming.catalog.marketplace.BuyMarketplaceTokensEvent;
 import polaris.messages.incoming.catalog.marketplace.BuyNftMarketplaceOfferEvent;
 import polaris.messages.incoming.catalog.marketplace.CancelAllOwnItemsEvent;
 import polaris.messages.incoming.catalog.marketplace.ClearOwnHistoryEvent;
+import polaris.messages.incoming.catalog.marketplace.GetPrivateMarketplaceOffersEvent;
 import polaris.messages.incoming.catalog.marketplace.MakeNftMarketplaceOfferEvent;
+import polaris.messages.incoming.catalog.marketplace.MakePrivateMarketplaceOfferEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestCreditsEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestItemInfoEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestNftMarketplaceItemStatsEvent;
@@ -199,6 +202,9 @@ import polaris.messages.incoming.guides.GuideUserTypingEvent;
 import polaris.messages.incoming.guides.GuideVisitUserEvent;
 import polaris.messages.incoming.guides.RequestGuideAssistanceEvent;
 import polaris.messages.incoming.guides.RequestGuideToolEvent;
+import polaris.messages.incoming.guilds.CancelGroupInvitationEvent;
+import polaris.messages.incoming.guilds.GetGroupInvitationSettingsEvent;
+import polaris.messages.incoming.guilds.GetGroupListEvent;
 import polaris.messages.incoming.guilds.GetUserGuildBadgesMessageEvent;
 import polaris.messages.incoming.guilds.GuildAcceptAllMembershipsEvent;
 import polaris.messages.incoming.guilds.GuildAcceptMembershipEvent;
@@ -215,6 +221,9 @@ import polaris.messages.incoming.guilds.GuildRemoveMemberEvent;
 import polaris.messages.incoming.guilds.GuildSetAdminEvent;
 import polaris.messages.incoming.guilds.GuildSetFavoriteEvent;
 import polaris.messages.incoming.guilds.GuildUnblockMemberEvent;
+import polaris.messages.incoming.guilds.InviteFriendToGroupEvent;
+import polaris.messages.incoming.guilds.InviteRoomUserToGroupEvent;
+import polaris.messages.incoming.guilds.RejectAllGroupInvitationsEvent;
 import polaris.messages.incoming.guilds.RequestGuildBuyEvent;
 import polaris.messages.incoming.guilds.RequestGuildBuyRoomsEvent;
 import polaris.messages.incoming.guilds.RequestGuildFurniWidgetEvent;
@@ -224,6 +233,8 @@ import polaris.messages.incoming.guilds.RequestGuildManageEvent;
 import polaris.messages.incoming.guilds.RequestGuildMembersEvent;
 import polaris.messages.incoming.guilds.RequestGuildPartsEvent;
 import polaris.messages.incoming.guilds.RequestOwnGuildsEvent;
+import polaris.messages.incoming.guilds.RespondGroupInvitationEvent;
+import polaris.messages.incoming.guilds.SaveGroupInvitationSettingsEvent;
 import polaris.messages.incoming.guilds.forums.GetUnreadForumsCountEvent;
 import polaris.messages.incoming.guilds.forums.GuildForumDataEvent;
 import polaris.messages.incoming.guilds.forums.GuildForumListEvent;
@@ -641,6 +652,14 @@ import polaris.messages.incoming.wired.WiredVariableHashesEvent;
 import polaris.messages.incoming.wired.WiredVariableHoldersPageEvent;
 import polaris.messages.incoming.wired.WiredVariableHoldersRequestEvent;
 import polaris.messages.incoming.wired.WiredVariableSaveDataEvent;
+import polaris.messages.incoming.wiredofficial.CinematicSpeechCompletedEvent;
+import polaris.messages.incoming.wiredofficial.GetWiredGroupsEvent;
+import polaris.messages.incoming.wiredofficial.SkipCameraControlEvent;
+import polaris.messages.incoming.wiredofficial.WiredContextMenuClickEvent;
+import polaris.messages.incoming.wiredui.WiredUICloseEvent;
+import polaris.messages.incoming.wiredui.WiredUIGetConfigurationEvent;
+import polaris.messages.incoming.wiredui.WiredUIInputEvent;
+import polaris.messages.incoming.wiredui.WiredUIUpdateConfigurationEvent;
 import polaris.monitoring.EmulatorNetworkStats;
 import polaris.plugin.EventHandler;
 import polaris.plugin.events.emulator.EmulatorConfigUpdatedEvent;
@@ -778,6 +797,9 @@ public class PacketManager {
 
         try {
             EmulatorNetworkStats.recordIncoming(packet.bytesAvailable() + 6);
+
+            // A livecam viewer has no user; it may only enter the room on air and ask for its contents.
+            if (client.getUser() == null && LivecamRuntime.intercept(client, packet)) return;
 
             if (this.isRegistered(packet.getMessageId())) {
                 Class<? extends MessageHandler> handlerClass = this.incoming.get(packet.getMessageId());
@@ -1338,6 +1360,8 @@ public class PacketManager {
         this.registerHandler(Incoming.RoomUnFavoriteEvent, RoomUnFavoriteEvent.class);
         this.registerHandler(Incoming.UseRandomStateItemEvent, UseRandomStateItemEvent.class);
         this.registerHandler(Incoming.UpdateFurniturePositionEvent, UpdateFurniturePositionEvent.class);
+        this.registerHandler(Incoming.MakePrivateMarketplaceOfferEvent, MakePrivateMarketplaceOfferEvent.class);
+        this.registerHandler(Incoming.GetPrivateMarketplaceOffersEvent, GetPrivateMarketplaceOffersEvent.class);
     }
 
     void registerPolls() throws Exception {
@@ -1499,6 +1523,22 @@ public class PacketManager {
         this.registerHandler(Incoming.WiredPermanentVariableSetEvent, WiredPermanentVariableSetEvent.class);
         this.registerHandler(Incoming.WiredVariableDeleteAllHoldersEvent, WiredVariableDeleteAllHoldersEvent.class);
         this.registerHandler(Incoming.WiredLeaderboardSubscribeEvent, WiredLeaderboardSubscribeEvent.class);
+        this.registerHandler(Incoming.WiredUIGetConfigurationEvent, WiredUIGetConfigurationEvent.class);
+        this.registerHandler(Incoming.WiredUIUpdateConfigurationEvent, WiredUIUpdateConfigurationEvent.class);
+        this.registerHandler(Incoming.WiredUIInputEvent, WiredUIInputEvent.class);
+        this.registerHandler(Incoming.WiredUICloseEvent, WiredUICloseEvent.class);
+        this.registerHandler(Incoming.GetWiredGroupsEvent, GetWiredGroupsEvent.class);
+        this.registerHandler(Incoming.CinematicSpeechCompletedEvent, CinematicSpeechCompletedEvent.class);
+        this.registerHandler(Incoming.SkipCameraControlEvent, SkipCameraControlEvent.class);
+        this.registerHandler(Incoming.WiredContextMenuClickEvent, WiredContextMenuClickEvent.class);
+        this.registerHandler(Incoming.GetGroupListEvent, GetGroupListEvent.class);
+        this.registerHandler(Incoming.RespondGroupInvitationEvent, RespondGroupInvitationEvent.class);
+        this.registerHandler(Incoming.CancelGroupInvitationEvent, CancelGroupInvitationEvent.class);
+        this.registerHandler(Incoming.RejectAllGroupInvitationsEvent, RejectAllGroupInvitationsEvent.class);
+        this.registerHandler(Incoming.GetGroupInvitationSettingsEvent, GetGroupInvitationSettingsEvent.class);
+        this.registerHandler(Incoming.SaveGroupInvitationSettingsEvent, SaveGroupInvitationSettingsEvent.class);
+        this.registerHandler(Incoming.InviteFriendToGroupEvent, InviteFriendToGroupEvent.class);
+        this.registerHandler(Incoming.InviteRoomUserToGroupEvent, InviteRoomUserToGroupEvent.class);
         this.registerHandler(Incoming.WiredLinkRequestConfigEvent, WiredLinkRequestConfigEvent.class);
         this.registerHandler(Incoming.WiredLinkSaveSelectionEvent, WiredLinkSaveSelectionEvent.class);
         this.registerHandler(Incoming.WiredLinkCreateNetworkEvent, WiredLinkCreateNetworkEvent.class);

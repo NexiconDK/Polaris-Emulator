@@ -67,7 +67,7 @@ public class AchievementManager {
 
     public static void progressAchievement(int userId, Achievement achievement, int amount) {
         if (achievement != null && amount > 0 && userId > 0) {
-            User user = Emulator.getGameEnvironment().getUserManager().getUser(userId);
+            User user = loadedUser(userId);
 
             if (user != null) {
                 progressAchievement(user, achievement, amount);
@@ -83,6 +83,25 @@ public class AchievementManager {
                 PreparedStatement statement = connection.prepareStatement(""
                         + "INSERT INTO users_achievements_queue (user_id, achievement_id, amount) VALUES (?, ?, ?) "
                         + "ON DUPLICATE KEY UPDATE amount = LEAST(2147483647, CAST(amount AS SIGNED) + ?)")) {
+            statement.setInt(1, userId);
+            statement.setInt(2, achievement.id);
+            statement.setInt(3, amount);
+            statement.setInt(4, amount);
+            statement.execute();
+        } catch (SQLException | RuntimeException e) {
+            LOGGER.error("Unable to queue achievement {} for user {}", achievement.name, userId, e);
+        }
+    }
+
+    /**
+     * Raises the progress stored for a user that is not online to {@code amount}, in one statement, and leaves a larger
+     * one alone. A room loaded several times before its owner logs in asks for the same furni each time.
+     */
+    private static void queueOfflineUpTo(int userId, Achievement achievement, int amount) {
+        try (Connection connection = openConnection();
+                PreparedStatement statement = connection.prepareStatement(""
+                        + "INSERT INTO users_achievements_queue (user_id, achievement_id, amount) VALUES (?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE amount = GREATEST(amount, ?)")) {
             statement.setInt(1, userId);
             statement.setInt(2, achievement.id);
             statement.setInt(3, amount);
@@ -218,11 +237,12 @@ public class AchievementManager {
         user.getUserStats().setProgress(achievement, newProgress);
         for (int index = 0; index < rewards.size(); index++) {
             LedgerWalletMutation.applyCommitted(
-                    user,
-                    rewards.get(index).currencyType(),
-                    result.balances().get(index).balanceAfter());
+                    user, rewards.get(index).currencyType(), result.balances().get(index));
         }
-        for (EconomyOperation reward : rewards) {
+        for (int index = 0; index < rewards.size(); index++) {
+            // A replayed reward was paid when it first ran; announcing its amount again would be wrong.
+            if (!result.balances().get(index).applied()) continue;
+            EconomyOperation reward = rewards.get(index);
             if (reward.currencyType() == EconomyLedger.CREDITS)
                 user.getClient().sendResponse(new UserCreditsComposer(user));
             else if (reward.currencyType() == 0) user.getClient().sendResponse(new UserCurrencyComposer(user));
@@ -310,6 +330,11 @@ public class AchievementManager {
                     user.getUserInfo().getId(),
                     exception);
         }
+    }
+
+    /** The user when the hotel holds them in memory, or null. */
+    private static User loadedUser(int userId) {
+        return Emulator.getGameEnvironment().getUserManager().getUser(userId);
     }
 
     private static Connection openConnection() throws SQLException {
@@ -405,6 +430,52 @@ public class AchievementManager {
         }
 
         return 0;
+    }
+
+    /**
+     * The progress a user has for an achievement: from memory when they are online, from the database otherwise. An
+     * online user's in-memory stats are the authoritative copy, because they are only written back on save.
+     */
+    public static int getAchievementProgress(int userId, Achievement achievement) {
+        if (achievement == null || userId <= 0) {
+            return 0;
+        }
+
+        User user = loadedUser(userId);
+
+        if (user != null && user.getUserStats() != null) {
+            return user.getUserStats().getAchievementProgress(achievement);
+        }
+
+        return getAchievementProgressForUser(userId, achievement);
+    }
+
+    /**
+     * Advances a counting achievement to {@code total}, the number of qualifying items the user now owns. Only the
+     * difference with the progress already recorded is awarded, so re-placing an item does not count it twice.
+     *
+     * <p>For a user that is not online the difference is what the queue is raised to, not added to it: a room loaded
+     * repeatedly before the owner logs in counts the same furni once.
+     */
+    public static void progressCountAchievement(int userId, Achievement achievement, int total) {
+        if (achievement == null || userId <= 0) return;
+
+        int difference = countDifference(total, getAchievementProgress(userId, achievement));
+
+        if (difference <= 0) return;
+
+        User user = loadedUser(userId);
+
+        if (user != null && user.isOnline()) {
+            progressAchievement(user, achievement, difference);
+        } else {
+            queueOfflineUpTo(userId, achievement, difference);
+        }
+    }
+
+    /** The furni not counted yet. An online user without a row reads -1, which counted the first furni twice. */
+    static int countDifference(int total, int recorded) {
+        return total - Math.max(0, recorded);
     }
 
     public void reload() {

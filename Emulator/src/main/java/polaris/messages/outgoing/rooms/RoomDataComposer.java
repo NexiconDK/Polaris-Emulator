@@ -3,6 +3,7 @@ package polaris.messages.outgoing.rooms;
 import polaris.Emulator;
 import polaris.hotel.guilds.Guild;
 import polaris.hotel.rooms.Room;
+import polaris.hotel.rooms.RoomKickWarsSupport;
 import polaris.hotel.rooms.RoomPromotion;
 import polaris.hotel.users.User;
 import polaris.messages.ServerMessage;
@@ -109,7 +110,7 @@ public class RoomDataComposer extends MessageComposer {
         this.response.appendBoolean(this.room.isMuted()); // isroommuted
 
         this.response.appendInt(this.room.getMuteOption());
-        this.response.appendInt(this.room.getKickOption());
+        this.response.appendInt(RoomKickWarsSupport.effectiveKickOption(this.room));
         this.response.appendInt(this.room.getBanOption());
 
         this.response.appendBoolean(this.room.hasRights(this.user)); // mute all button

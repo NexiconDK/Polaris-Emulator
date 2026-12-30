@@ -20,6 +20,7 @@ import polaris.hotel.bots.Bot;
 import polaris.hotel.commands.CommandHandler;
 import polaris.hotel.items.interactions.InteractionMuteArea;
 import polaris.hotel.items.interactions.InteractionTalkingFurniture;
+import polaris.hotel.livecam.LivecamRuntime;
 import polaris.hotel.modtool.WordFilter;
 import polaris.hotel.permissions.Permission;
 import polaris.hotel.rooms.raidprotection.RaidProtectionManager;
@@ -27,6 +28,8 @@ import polaris.hotel.users.User;
 import polaris.hotel.users.UserItem;
 import polaris.hotel.users.UserWordFilter;
 import polaris.hotel.wired.core.WiredManager;
+import polaris.hotel.wiredofficial.WiredCinematic;
+import polaris.hotel.wiredofficial.WiredSpeechVisibility;
 import polaris.messages.ServerMessage;
 import polaris.messages.outgoing.MessageComposer;
 import polaris.messages.outgoing.rooms.users.RoomUserNameChangedComposer;
@@ -268,7 +271,7 @@ public class RoomChatManager {
             this.floodBudgets.values().removeIf(budget -> budget.isRefilled(now));
         }
         return this.floodBudgets
-                .computeIfAbsent(user.getUserInfo().getId(), id -> new ChatFloodBudget())
+                .computeIfAbsent(user.getUserInfo().getId(), _ -> new ChatFloodBudget())
                 .tryTake(now);
     }
 
@@ -294,6 +297,11 @@ public class RoomChatManager {
     public void talk(
             final User user, final RoomChatMessage roomChatMessage, RoomChatType chatType, boolean ignoreWired) {
         if (!this.mayTalkNow(user, roomChatMessage)) {
+            return;
+        }
+
+        // A wired camera control keeps the chat bar only with "keep speech bubbles" and "chat bar" on.
+        if (WiredCinematic.chatBlocked(this.room, user)) {
             return;
         }
 
@@ -376,12 +384,12 @@ public class RoomChatManager {
             return;
         }
 
-        // A whisper fires User Says Something like a spoken line; one a stack takes is not delivered.
+        String wiredHeard = chatType == RoomChatType.WHISPER ? "" : wiredSayMessage;
         boolean suppressSaysOutput = !ignoreWired
                 && WiredManager.shouldSuppressUserSaysOutput(
                         user.getUserInfo().getCurrentRoom(),
                         user.getRoomUnit(),
-                        wiredSayMessage,
+                        wiredHeard,
                         chatType.ordinal(),
                         roomChatMessage.getBubble() != null
                                 ? roomChatMessage.getBubble().getType()
@@ -404,11 +412,18 @@ public class RoomChatManager {
             WiredBoxFlashes.runSayPass(() -> WiredManager.triggerUserSays(
                     user.getUserInfo().getCurrentRoom(),
                     user.getRoomUnit(),
-                    wiredSayMessage,
+                    wiredHeard,
                     chatType.ordinal(),
                     roomChatMessage.getBubble() != null
                             ? roomChatMessage.getBubble().getType()
                             : -1));
+        }
+        WiredSpeechVisibility.Visibility seen =
+                runsWired ? WiredSpeechVisibility.take(user.getRoomUnit(), wiredHeard) : null;
+        if (seen != null && chatType != RoomChatType.WHISPER) {
+            roomChatMessage.setSpeechIndicatorColor(seen.color());
+        } else {
+            seen = null;
         }
 
         // Send chat based on type. The texts the line's wired queued go out even when sending the line fails, so
@@ -423,17 +438,17 @@ public class RoomChatManager {
                 }
             } else if (chatType == RoomChatType.TALK) {
                 if (suppressSaysOutput) {
-                    whisperBackToSpeaker(user, roomChatMessage);
+                    this.whisperHiddenLine(user, roomChatMessage, tentRectangle, seen);
                 } else {
                     roomChatMessage.delivered = true;
-                    this.handleTalk(user, roomChatMessage, prefixMessage, clearPrefixMessage, tentRectangle);
+                    this.handleTalk(user, roomChatMessage, prefixMessage, clearPrefixMessage, tentRectangle, seen);
                 }
             } else if (chatType == RoomChatType.SHOUT) {
                 if (suppressSaysOutput) {
-                    whisperBackToSpeaker(user, roomChatMessage);
+                    this.whisperHiddenLine(user, roomChatMessage, tentRectangle, seen);
                 } else {
                     roomChatMessage.delivered = true;
-                    this.handleShout(user, roomChatMessage, prefixMessage, clearPrefixMessage, tentRectangle);
+                    this.handleShout(user, roomChatMessage, prefixMessage, clearPrefixMessage, tentRectangle, seen);
                 }
             }
         } finally {
@@ -571,6 +586,39 @@ public class RoomChatManager {
     }
 
     /**
+     * A line the trigger hides, whispered to its speaker and, when the stack set a speech visibility, to that audience:
+     * only those within chat distance, or in the speaker's tent, who do not ignore or block the speaker.
+     */
+    private void whisperHiddenLine(
+            User user,
+            RoomChatMessage roomChatMessage,
+            Rectangle tentRectangle,
+            WiredSpeechVisibility.Visibility visibility) {
+        if (visibility == null) {
+            whisperBackToSpeaker(user, roomChatMessage);
+            return;
+        }
+
+        RoomChatMessage line =
+                new RoomChatMessage(roomChatMessage.getMessage(), user, user, roomChatMessage.getBubble());
+        line.setSpeechIndicatorColor(visibility.color());
+        ServerMessage message = new RoomUserWhisperComposer(line).compose();
+        user.getClient().sendResponse(message);
+        RoomTile spokenAt = user.getRoomUnit().getCurrentLocation();
+        for (User listener : this.room.getUsers()) {
+            if (listener == user || !visibility.sees(listener.getRoomUnit(), user.getRoomUnit())) continue;
+            RoomTile heardAt = listener.getRoomUnit().getCurrentLocation();
+            boolean near = tentRectangle == null
+                    ? heardAt.distance(spokenAt) <= this.room.getChatDistance()
+                    : RoomLayout.tileInSquare(tentRectangle, heardAt);
+            if (!near
+                    || listener.getUserStats().userIgnored(user.getUserInfo().getId())
+                    || listener.getUserStats().userBlocked(user.getUserInfo().getId())) continue;
+            deliverTo(listener, user, line, message, RoomUserWhisperComposer::new, null, null);
+        }
+    }
+
+    /**
      * Sends a talk or shout line to one listener: the prefix around it (not for the old chat), the line through their
      * own word filter, and turns their head toward the speaker.
      */
@@ -644,12 +692,14 @@ public class RoomChatManager {
             RoomChatMessage roomChatMessage,
             ServerMessage prefixMessage,
             ServerMessage clearPrefixMessage,
-            Rectangle tentRectangle) {
+            Rectangle tentRectangle,
+            WiredSpeechVisibility.Visibility visibility) {
         ServerMessage message = new RoomUserTalkComposer(roomChatMessage).compose();
         boolean noChatLimit = user.hasPermission(Permission.ACC_CHAT_NO_LIMIT);
         int chatDistance = this.room.getChatDistance();
 
         for (User h : this.room.getUsers()) {
+            if (visibility != null && !visibility.sees(h.getRoomUnit(), user.getRoomUnit())) continue;
             if ((h.getRoomUnit()
                                             .getCurrentLocation()
                                             .distance(user.getRoomUnit().getCurrentLocation())
@@ -676,6 +726,8 @@ public class RoomChatManager {
             // Staff should be able to see the tent chat anyhow
             this.showTentChatMessageOutsideTentIfPermitted(h, roomChatMessage, tentRectangle);
         }
+        // Livecam viewers see that someone talks, in gibberish; never chat in a tent or hidden by wired.
+        if (tentRectangle == null && visibility == null) LivecamRuntime.roomChat(this.room, message);
     }
 
     /**
@@ -686,10 +738,12 @@ public class RoomChatManager {
             RoomChatMessage roomChatMessage,
             ServerMessage prefixMessage,
             ServerMessage clearPrefixMessage,
-            Rectangle tentRectangle) {
+            Rectangle tentRectangle,
+            WiredSpeechVisibility.Visibility visibility) {
         ServerMessage message = new RoomUserShoutComposer(roomChatMessage).compose();
 
         for (User h : this.room.getUsers()) {
+            if (visibility != null && !visibility.sees(h.getRoomUnit(), user.getRoomUnit())) continue;
             if (!h.getUserStats().userIgnored(user.getUserInfo().getId())
                     && !h.getUserStats().userBlocked(user.getUserInfo().getId())
                     && (tentRectangle == null
@@ -708,6 +762,7 @@ public class RoomChatManager {
             // Staff should be able to see the tent chat anyhow
             this.showTentChatMessageOutsideTentIfPermitted(h, roomChatMessage, tentRectangle);
         }
+        if (tentRectangle == null && visibility == null) LivecamRuntime.roomChat(this.room, message);
     }
 
     /** How long a listener looks at the speaker before the head returns to the body (AIR: 5 s). */
