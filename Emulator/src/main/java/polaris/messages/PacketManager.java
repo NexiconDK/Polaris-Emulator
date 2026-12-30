@@ -81,7 +81,9 @@ import polaris.messages.incoming.catalog.marketplace.BuyMarketplaceTokensEvent;
 import polaris.messages.incoming.catalog.marketplace.BuyNftMarketplaceOfferEvent;
 import polaris.messages.incoming.catalog.marketplace.CancelAllOwnItemsEvent;
 import polaris.messages.incoming.catalog.marketplace.ClearOwnHistoryEvent;
+import polaris.messages.incoming.catalog.marketplace.GetPrivateMarketplaceOffersEvent;
 import polaris.messages.incoming.catalog.marketplace.MakeNftMarketplaceOfferEvent;
+import polaris.messages.incoming.catalog.marketplace.MakePrivateMarketplaceOfferEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestCreditsEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestItemInfoEvent;
 import polaris.messages.incoming.catalog.marketplace.RequestNftMarketplaceItemStatsEvent;
@@ -1338,6 +1340,8 @@ public class PacketManager {
         this.registerHandler(Incoming.RoomUnFavoriteEvent, RoomUnFavoriteEvent.class);
         this.registerHandler(Incoming.UseRandomStateItemEvent, UseRandomStateItemEvent.class);
         this.registerHandler(Incoming.UpdateFurniturePositionEvent, UpdateFurniturePositionEvent.class);
+        this.registerHandler(Incoming.MakePrivateMarketplaceOfferEvent, MakePrivateMarketplaceOfferEvent.class);
+        this.registerHandler(Incoming.GetPrivateMarketplaceOffersEvent, GetPrivateMarketplaceOffersEvent.class);
     }
 
     void registerPolls() throws Exception {

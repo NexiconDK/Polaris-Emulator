@@ -230,6 +230,24 @@
         "origin": "custom",
         "feature": "bot_dialogue",
         "stability": "stable"
+      },
+      {
+        "name": "room_extras_client",
+        "direction": "client_to_server",
+        "start": 10300,
+        "end": 10399,
+        "origin": "custom",
+        "feature": "room_extras",
+        "stability": "stable"
+      },
+      {
+        "name": "room_extras_server",
+        "direction": "server_to_client",
+        "start": 10300,
+        "end": 10399,
+        "origin": "custom",
+        "feature": "room_extras",
+        "stability": "stable"
       }
     ],
     "aliases": [
@@ -14334,6 +14352,54 @@
       ]
     },
     {
+      "name": "MAKE_PRIVATE_MARKETPLACE_OFFER",
+      "direction": "client_to_server",
+      "header": 10320,
+      "java": {
+        "symbol": "MakePrivateMarketplaceOfferEvent",
+        "className": "MakePrivateMarketplaceOfferEvent",
+        "path": "Emulator/src/main/java/polaris/messages/incoming/catalog/marketplace/MakePrivateMarketplaceOfferEvent.java"
+      },
+      "typescript": {
+        "symbol": "MAKE_PRIVATE_MARKETPLACE_OFFER",
+        "className": "MakePrivateMarketplaceOfferComposer",
+        "path": "packages/communication/src/messages/outgoing/marketplace/MakePrivateMarketplaceOfferComposer.ts"
+      },
+      "fields": [
+        {
+          "kind": "scalar",
+          "type": "int",
+          "name": "itemId"
+        },
+        {
+          "kind": "scalar",
+          "type": "int",
+          "name": "price"
+        },
+        {
+          "kind": "scalar",
+          "type": "string",
+          "name": "recipientName"
+        }
+      ]
+    },
+    {
+      "name": "GET_PRIVATE_MARKETPLACE_OFFERS",
+      "direction": "client_to_server",
+      "header": 10322,
+      "java": {
+        "symbol": "GetPrivateMarketplaceOffersEvent",
+        "className": "GetPrivateMarketplaceOffersEvent",
+        "path": "Emulator/src/main/java/polaris/messages/incoming/catalog/marketplace/GetPrivateMarketplaceOffersEvent.java"
+      },
+      "typescript": {
+        "symbol": "GET_PRIVATE_MARKETPLACE_OFFERS",
+        "className": "GetPrivateMarketplaceOffersComposer",
+        "path": "packages/communication/src/messages/outgoing/marketplace/GetPrivateMarketplaceOffersComposer.ts"
+      },
+      "fields": []
+    },
+    {
       "name": "CLIENT_LATENCY",
       "direction": "server_to_client",
       "header": 10,
@@ -28211,6 +28277,81 @@
           "kind": "scalar",
           "type": "string",
           "name": ""
+        }
+      ]
+    },
+    {
+      "name": "PRIVATE_MARKETPLACE_OFFER_RESULT",
+      "direction": "server_to_client",
+      "header": 10321,
+      "java": {
+        "symbol": "PrivateMarketplaceOfferResultComposer",
+        "className": "PrivateMarketplaceOfferResultComposer",
+        "path": "Emulator/src/main/java/polaris/messages/outgoing/catalog/marketplace/PrivateMarketplaceOfferResultComposer.java"
+      },
+      "typescript": {
+        "symbol": "PRIVATE_MARKETPLACE_OFFER_RESULT",
+        "className": "PrivateMarketplaceOfferResultParser",
+        "path": "packages/communication/src/messages/parser/marketplace/PrivateMarketplaceOfferResultParser.ts"
+      },
+      "fields": [
+        {
+          "kind": "scalar",
+          "type": "int",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "name": "PRIVATE_MARKETPLACE_OFFERS",
+      "direction": "server_to_client",
+      "header": 10323,
+      "java": {
+        "symbol": "PrivateMarketplaceOffersComposer",
+        "className": "PrivateMarketplaceOffersComposer",
+        "path": "Emulator/src/main/java/polaris/messages/outgoing/catalog/marketplace/PrivateMarketplaceOffersComposer.java"
+      },
+      "typescript": {
+        "symbol": "PRIVATE_MARKETPLACE_OFFERS",
+        "className": "PrivateMarketplaceOffersParser",
+        "path": "packages/communication/src/messages/parser/marketplace/PrivateMarketplaceOffersParser.ts"
+      },
+      "fields": [
+        {
+          "kind": "list",
+          "countType": "int",
+          "item": [
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": ""
+            },
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": ""
+            },
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": ""
+            },
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": ""
+            },
+            {
+              "kind": "scalar",
+              "type": "string",
+              "name": ""
+            },
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": ""
+            }
+          ]
         }
       ]
     }
