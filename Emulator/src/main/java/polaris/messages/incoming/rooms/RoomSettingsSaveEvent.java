@@ -28,6 +28,8 @@ public class RoomSettingsSaveEvent extends MessageHandler {
     private static final int MIN_WALL_OR_FLOOR_SIZE = -2;
     private static final int MAX_WALL_OR_FLOOR_SIZE = 1;
     private static final int MAX_OPTION_LEVEL = 2;
+    private static final int GROUP_ADMINS_OPTION = 4;
+    private static final int GROUP_ADMINS_AND_RIGHTS_OPTION = 5;
     private static final int MIN_CHAT_DISTANCE = 1;
     private static final int MAX_CHAT_DISTANCE = 99;
 
@@ -297,9 +299,9 @@ public class RoomSettingsSaveEvent extends MessageHandler {
         if (!isInRange(tradeMode, 0, MAX_OPTION_LEVEL)
                 || !isInRange(wallSize, MIN_WALL_OR_FLOOR_SIZE, MAX_WALL_OR_FLOOR_SIZE)
                 || !isInRange(floorSize, MIN_WALL_OR_FLOOR_SIZE, MAX_WALL_OR_FLOOR_SIZE)
-                || !isInRange(muteOption, 0, MAX_OPTION_LEVEL)
-                || !isInRange(kickOption, 0, MAX_OPTION_LEVEL)
-                || !isInRange(banOption, 0, MAX_OPTION_LEVEL)
+                || !isModerationOption(muteOption)
+                || !isModerationOption(kickOption)
+                || !isModerationOption(banOption)
                 || !isInRange(chatMode, 0, MAX_OPTION_LEVEL)
                 || !isInRange(chatWeight, 0, MAX_OPTION_LEVEL)
                 || !isInRange(chatSpeed, 0, MAX_OPTION_LEVEL)
@@ -326,6 +328,19 @@ public class RoomSettingsSaveEvent extends MessageHandler {
                 chatProtection);
     }
 
+    /** Who may mute, kick or ban: owner, rights holders, everyone, a group's admins (4), or admins and rights (5). */
+    static boolean isModerationOption(int option) {
+        return isInRange(option, 0, MAX_OPTION_LEVEL)
+                || isInRange(option, GROUP_ADMINS_OPTION, GROUP_ADMINS_AND_RIGHTS_OPTION);
+    }
+
+    /** A room whose group is gone has no group admins: the choice falls back to the same one without them. */
+    static int moderationOption(int option, Room room) {
+        if (room.hasGuild() || option < GROUP_ADMINS_OPTION) return option;
+
+        return option == GROUP_ADMINS_OPTION ? 0 : 1;
+    }
+
     private void applyOptions(Room room, StringBuilder tags, RoomOptions options) {
         room.setTags(tags.toString());
         room.setTradeMode(options.tradeMode());
@@ -335,9 +350,9 @@ public class RoomSettingsSaveEvent extends MessageHandler {
         room.setHideWall(options.hideWall());
         room.setWallSize(options.wallSize());
         room.setFloorSize(options.floorSize());
-        room.setMuteOption(options.muteOption());
-        room.setKickOption(options.kickOption());
-        room.setBanOption(options.banOption());
+        room.setMuteOption(moderationOption(options.muteOption(), room));
+        room.setKickOption(moderationOption(options.kickOption(), room));
+        room.setBanOption(moderationOption(options.banOption(), room));
         room.setChatMode(options.chatMode());
         room.setChatWeight(options.chatWeight());
         room.setChatSpeed(options.chatSpeed());
