@@ -1,6 +1,7 @@
 package polaris.messages.incoming.hotelview;
 
 import polaris.Emulator;
+import polaris.hotel.hotelview.HotelViewManager;
 import polaris.hotel.hotelview.HotelViewScene;
 import polaris.hotel.permissions.Permission;
 import polaris.hotel.users.User;
@@ -20,25 +21,49 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
 
         if (user == null || !user.hasPermission(Permission.ACC_HOTELVIEW_EDIT)) return;
 
-        Emulator.getGameEnvironment()
-                .getHotelViewManager()
-                .saveScene(new HotelViewScene(
-                        limited(this.packet.readString()),
-                        limited(this.packet.readString()),
-                        limited(this.packet.readString()),
-                        limited(this.packet.readString()),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readInt(),
-                        this.packet.readBoolean(),
-                        this.packet.readString(),
-                        this.packet.readInt(),
-                        java.util.List.of()));
+        HotelViewManager manager = Emulator.getGameEnvironment().getHotelViewManager();
+
+        HotelViewScene current = manager.getScene();
+        String backgroundUrl = limited(this.packet.readString());
+        String leftUrl = limited(this.packet.readString());
+        String rightUrl = limited(this.packet.readString());
+        String drapeUrl = limited(this.packet.readString());
+        int leftX = this.packet.readInt();
+        int leftY = this.packet.readInt();
+        int rightX = this.packet.readInt();
+        int rightY = this.packet.readInt();
+        int drapeX = this.packet.readInt();
+        int drapeY = this.packet.readInt();
+        int hallOfFameX = this.packet.readInt();
+        int hallOfFameY = this.packet.readInt();
+        boolean hallOfFameEnabled = this.packet.readBoolean();
+        String hallOfFameMode = this.packet.readString();
+        int hallOfFameCurrencyType = this.packet.readInt();
+        // A client from before an option sends no flag for it: the current choice is kept.
+        boolean backgroundUnderToolbar =
+                this.packet.bytesAvailable() > 0 ? this.packet.readBoolean() : current.backgroundUnderToolbar();
+        boolean christmasEnabled =
+                this.packet.bytesAvailable() > 0 ? this.packet.readBoolean() : current.christmasEnabled();
+
+        manager.saveScene(new HotelViewScene(
+                backgroundUrl,
+                leftUrl,
+                rightUrl,
+                drapeUrl,
+                leftX,
+                leftY,
+                rightX,
+                rightY,
+                drapeX,
+                drapeY,
+                hallOfFameX,
+                hallOfFameY,
+                hallOfFameEnabled,
+                hallOfFameMode,
+                hallOfFameCurrencyType,
+                java.util.List.of(),
+                backgroundUnderToolbar,
+                christmasEnabled));
     }
 
     private static String limited(String value) {
