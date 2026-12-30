@@ -399,6 +399,8 @@ public class SecureLoginEvent extends MessageHandler {
         // A CMS account's first login: the look and starter room its register page never asked for.
         FirstLoginSetup.atLogin(user, messages);
 
+        user.getUserStats().restartNuxStep();
+
         // The gift offer of the first days: the client shows it only once it is told the
         // new user experience has not been finished.
         if (!user.getUserStats().nuxReward && Emulator.getConfig().getBoolean("hotel.nux.gifts.enabled")) {
