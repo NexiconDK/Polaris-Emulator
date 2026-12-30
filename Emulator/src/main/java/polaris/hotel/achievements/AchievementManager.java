@@ -473,6 +473,11 @@ public class AchievementManager {
         }
     }
 
+    /** The furni not counted yet. An online user without a row reads -1, which counted the first furni twice. */
+    static int countDifference(int total, int recorded) {
+        return total - Math.max(0, recorded);
+    }
+
     public void reload() {
         long millis = System.currentTimeMillis();
         synchronized (this.reloadLock) {
