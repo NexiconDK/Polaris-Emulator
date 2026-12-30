@@ -88,9 +88,13 @@ public class UserStats implements Runnable {
     public int volumeFurni;
     public int volumeTrax;
     public int volumeSoundboard;
+    /** The WIRED sound volume (trax samples played by wired), 0-100; 100 until the player moves its slider. */
+    public int volumeWired = DEFAULT_VOLUME_WIRED;
     public int chatMode;
     public int chatBubbleWidth;
     public int chatScrollSpeed;
+    /** The chat text size (AIR chatFontSizeMode), 0-4; -1 until the player picks one. */
+    public int chatFontSize = UserPreferencePackets.CHAT_FONT_SIZE_UNSET;
     public int onlineIndicatorPreference;
     public boolean wiredWhisperDisabled;
     /** The official wired menu preferences as {@code UserPreferencePackets.WiredMenuPreferences} encodes them; "" until saved. */
@@ -226,11 +230,14 @@ public class UserStats implements Runnable {
         this.volumeFurni = set.getInt("volume_furni");
         this.volumeTrax = set.getInt("volume_trax");
         this.volumeSoundboard = set.getInt("volume_soundboard");
+        this.volumeWired = Math.max(0, Math.min(100, safeColumnInt(set, "volume_wired", DEFAULT_VOLUME_WIRED)));
         this.chatMode = UserPreferencePackets.sanitizeChatMode(safeColumnInt(set, "chat_mode", 0));
         this.chatBubbleWidth =
                 UserPreferencePackets.sanitizeChatBubbleWidth(safeColumnInt(set, "chat_bubble_width", 1));
         this.chatScrollSpeed =
                 UserPreferencePackets.sanitizeChatScrollSpeed(safeColumnInt(set, "chat_scroll_speed", 1));
+        this.chatFontSize = UserPreferencePackets.sanitizeChatFontSize(
+                safeColumnInt(set, "chat_font_size", UserPreferencePackets.CHAT_FONT_SIZE_UNSET));
         this.onlineIndicatorPreference = UserPreferencePackets.sanitizeOnlineIndicatorPreference(
                 safeColumnInt(set, "online_indicator_preference", 0));
         this.wiredWhisperDisabled = "1".equals(safeColumnString(set, "wired_whisper_disabled", "0"));
@@ -1482,7 +1489,27 @@ public class UserStats implements Runnable {
         }
     }
 
-    private static final Set<String> PERSIST_INT_COLUMNS = Set.of("online_indicator_preference");
+    /** The WIRED volume of a player who never set it. */
+    public static final int DEFAULT_VOLUME_WIRED = 100;
+
+    /** Keeps and stores the WIRED volume (0-100). */
+    public void saveVolumeWired(int volume) {
+        int clamped = Math.max(0, Math.min(100, volume));
+        if (clamped == this.volumeWired) return;
+        this.volumeWired = clamped;
+        persistInt("volume_wired", clamped);
+    }
+
+    /** Keeps and stores the chat text size; an unknown size changes nothing. */
+    public void saveChatFontSize(int size) {
+        int sanitized = UserPreferencePackets.sanitizeChatFontSize(size);
+        if (sanitized == UserPreferencePackets.CHAT_FONT_SIZE_UNSET || sanitized == this.chatFontSize) return;
+        this.chatFontSize = sanitized;
+        persistInt("chat_font_size", sanitized);
+    }
+
+    private static final Set<String> PERSIST_INT_COLUMNS =
+            Set.of("chat_font_size", "online_indicator_preference", "volume_wired");
 
     private void persistInt(String column, int value) {
         if (!PERSIST_INT_COLUMNS.contains(column)) {
