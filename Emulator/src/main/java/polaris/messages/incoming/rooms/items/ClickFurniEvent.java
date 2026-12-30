@@ -1,12 +1,16 @@
 package polaris.messages.incoming.rooms.items;
 
+import java.util.List;
 import polaris.Emulator;
 import polaris.hotel.items.interactions.InteractionPlant;
 import polaris.hotel.rooms.BuildersClubItemIds;
 import polaris.hotel.rooms.Room;
 import polaris.hotel.users.UserItem;
 import polaris.hotel.wired.core.WiredManager;
+import polaris.hotel.wiredofficial.WiredContextMenuRow;
+import polaris.hotel.wiredofficial.WiredContextMenus;
 import polaris.messages.incoming.MessageHandler;
+import polaris.messages.outgoing.wiredofficial.WiredFurniContextMenuComposer;
 
 public class ClickFurniEvent extends MessageHandler {
     private static final String CLICK_TILE_INTERACTION = "room_invisible_click_tile";
@@ -21,6 +25,14 @@ public class ClickFurniEvent extends MessageHandler {
 
         int itemId = BuildersClubItemIds.fromWire(this.currentRoom(), this.packet.readInt());
         this.packet.readInt();
+
+        if (itemId < 0) {
+            UserItem wallItem = WiredContextMenus.furniByWireId(room, itemId);
+            if (wallItem == null) return;
+            WiredManager.queueUserClicksFurni(room, this.client.getUser().getRoomUnit(), wallItem);
+            this.answerContextMenu(room, wallItem);
+            return;
+        }
 
         if (!RoomItemInputGuard.isPositiveId(itemId)) {
             return;
@@ -46,6 +58,16 @@ public class ClickFurniEvent extends MessageHandler {
 
         if (item instanceof InteractionPlant) {
             item.onClick(this.client, room, new Object[] {0});
+        }
+
+        this.answerContextMenu(room, item);
+    }
+
+    /** The furni's wired context menu (3571), only when the room has furni menu rows the player sees for it. */
+    private void answerContextMenu(Room room, UserItem item) {
+        List<WiredContextMenuRow> rows = WiredContextMenus.furniClickRows(room, this.client.getUser(), item);
+        if (rows != null) {
+            this.client.sendResponse(new WiredFurniContextMenuComposer(WiredContextMenus.wireIdOf(item), rows));
         }
     }
 

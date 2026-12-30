@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,7 @@ import polaris.hotel.rooms.Room;
 import polaris.hotel.rooms.RoomChatMessage;
 import polaris.hotel.rooms.RoomChatMessageBubbles;
 import polaris.hotel.rooms.RoomLayout;
+import polaris.hotel.rooms.RoomPetMovementDisableSupport;
 import polaris.hotel.rooms.RoomTile;
 import polaris.hotel.rooms.RoomUnit;
 import polaris.hotel.rooms.RoomUnitStatus;
@@ -40,6 +42,9 @@ import polaris.messages.outgoing.rooms.users.RoomUserTalkComposer;
 import polaris.plugin.events.pets.PetTalkEvent;
 
 public class Pet implements ISerialize, Runnable {
+    /** Room unit flag of a pet that walks to where a wired box sent it. */
+    public static final String SENT_BY_WIRED_KEY = "wired.pet_move";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(Pet.class);
 
     public static final AtomicInteger GLOBAL_FOOTBALL_PET_COUNT = new AtomicInteger(0);
@@ -281,7 +286,14 @@ public class Pet implements ISerialize, Runnable {
             }
 
             if (!this.roomUnit.isWalking()) {
-                if (this.roomUnit.getWalkTimeOut() < time && this.canWalk()) {
+                if (this.roomUnit.getCacheable().remove(SENT_BY_WIRED_KEY) != null) {
+                    this.roomUnit.setWalkTimeOut(
+                            time + ThreadLocalRandom.current().nextInt(3));
+                }
+
+                if (this.roomUnit.getWalkTimeOut() < time
+                        && this.canWalk()
+                        && !RoomPetMovementDisableSupport.isActive(this.room)) {
                     RoomTile tile = this.room.getRandomWalkableTile();
 
                     if (tile != null) {
@@ -308,7 +320,9 @@ public class Pet implements ISerialize, Runnable {
                     if (wasResting && this.energy >= maxEnergy) {
                         this.roomUnit.removeStatus(RoomUnitStatus.LAY);
                         this.roomUnit.setCanWalk(true);
-                        RoomTile tile = this.room.getRandomWalkableTile();
+                        RoomTile tile = RoomPetMovementDisableSupport.isActive(this.room)
+                                ? null
+                                : this.room.getRandomWalkableTile();
                         if (tile != null) {
                             this.roomUnit.setGoalLocation(tile);
                         }

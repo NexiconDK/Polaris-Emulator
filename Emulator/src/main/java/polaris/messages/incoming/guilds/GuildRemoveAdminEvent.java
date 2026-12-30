@@ -3,6 +3,7 @@ package polaris.messages.incoming.guilds;
 import polaris.Emulator;
 import polaris.hotel.guilds.Guild;
 import polaris.hotel.guilds.GuildMember;
+import polaris.hotel.guilds.invitations.RoomGroupRoles;
 import polaris.hotel.permissions.Permission;
 import polaris.hotel.rooms.Room;
 import polaris.hotel.users.User;
@@ -45,7 +46,8 @@ public class GuildRemoveAdminEvent extends MessageHandler {
                     user.getClient()
                             .sendResponse(new GuildInfoComposer(
                                     guild,
-                                    this.client,
+                                    // Built for the member it is sent to, not for the one who removed the rights.
+                                    user.getClient(),
                                     false,
                                     Emulator.getGameEnvironment()
                                             .getGuildManager()
@@ -53,7 +55,10 @@ public class GuildRemoveAdminEvent extends MessageHandler {
 
                     if (room != null
                             && user.getUserInfo().getCurrentRoom() != null
-                            && user.getUserInfo().getCurrentRoom() == room) room.refreshRightsForUser(user);
+                            && user.getUserInfo().getCurrentRoom() == room) {
+                        room.refreshRightsForUser(user);
+                    }
+                    RoomGroupRoles.refresh(user, guild.getId());
                 }
                 GuildMember guildMember =
                         Emulator.getGameEnvironment().getGuildManager().getGuildMember(guildId, userId);
