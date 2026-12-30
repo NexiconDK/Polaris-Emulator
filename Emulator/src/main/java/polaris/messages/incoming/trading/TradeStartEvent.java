@@ -6,6 +6,7 @@ import polaris.hotel.rooms.Room;
 import polaris.hotel.rooms.RoomTrade;
 import polaris.hotel.rooms.RoomUnitStatus;
 import polaris.hotel.users.User;
+import polaris.hotel.users.UserBlockRules;
 import polaris.messages.incoming.MessageHandler;
 import polaris.messages.outgoing.trading.TradeStartFailComposer;
 
@@ -44,9 +45,15 @@ public class TradeStartEvent extends MessageHandler {
 
                     if (targetUser == null) return;
 
-                    if (targetUser
-                            .getUserStats()
-                            .userIgnored(this.client.getUser().getUserInfo().getId())) return;
+                    int starterId = this.client.getUser().getUserInfo().getId();
+                    if (targetUser.getUserStats().userIgnored(starterId)) return;
+
+                    if (UserBlockRules.refusesContact(targetUser, starterId)) {
+                        this.client.sendResponse(new TradeStartFailComposer(
+                                TradeStartFailComposer.TARGET_TRADING_NOT_ALLOWED,
+                                targetUser.getUserInfo().getUsername()));
+                        return;
+                    }
 
                     if (this.client.getUser().getRoomUnit().hasStatus(RoomUnitStatus.TRADING)) {
                         this.client.sendResponse(
