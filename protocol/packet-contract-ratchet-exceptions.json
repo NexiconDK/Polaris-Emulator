@@ -64,5 +64,11 @@
         "header": 9501,
         "name": "GROUP_LIST_RESULT",
         "reason": "New packet taken over from upstream (Polaris 4.2.156), exempt there as well: Java analyzer: Data-dependent packet operations in SwitchStmt inside composeInternal; TypeScript analyzer: Data-dependent packet operations in ForStatement inside parse"
+    },
+    {
+        "direction": "server_to_client",
+        "header": 1702,
+        "name": "GROUP_INFO",
+        "reason": "The server always sends the member maximum and the owner-only invitation flag after the original fields, and the renderer reads them only while bytes are available, so it accepts older servers. The manifest cannot express that."
     }
 ]
