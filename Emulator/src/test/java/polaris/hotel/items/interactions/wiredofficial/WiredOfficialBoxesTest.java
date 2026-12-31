@@ -56,6 +56,7 @@ import polaris.hotel.rooms.RoomManager;
 import polaris.hotel.rooms.RoomTile;
 import polaris.hotel.rooms.RoomUnit;
 import polaris.hotel.rooms.RoomUnitType;
+import polaris.hotel.rooms.RoomUnitWalkLock;
 import polaris.hotel.users.User;
 import polaris.hotel.users.UserInfo;
 import polaris.hotel.users.UserItem;
@@ -807,6 +808,27 @@ class WiredOfficialBoxesTest {
         verify(free, never()).setGoalLocation(any());
     }
 
+    @Test
+    void theUninterruptedWalkBoxMovesAnyPlayerAndLocksTheWalk() {
+        when(this.room.getLayout()).thenReturn(mock(RoomLayout.class));
+        UserItem target = this.furni("chair");
+        WiredEffectUserWalkToFurni box = this.box(newUninterruptedWalk());
+        WiredSettings settings = this.settings("", new int[] {target.getId()});
+        settings.setFurniSourceTypes(new int[] {WiredSourceUtil.SOURCE_SELECTED});
+        save(box, settings);
+        RoomUnit free = this.player(2);
+        when(free.getCacheable()).thenReturn(new HashMap<>());
+        this.resolvedUsers.add(free);
+        RoomTile tile = mock(RoomTile.class);
+        try (MockedStatic<WiredWalkTargets> walk = mockStatic(WiredWalkTargets.class)) {
+            walk.when(() -> WiredWalkTargets.reachableTile(any(), any(), any())).thenReturn(tile);
+            box.execute(this.context(null));
+        }
+        verify(free).setGoalLocation(tile);
+        when(free.getGoal()).thenReturn(tile);
+        assertTrue(RoomUnitWalkLock.blocks(free), "the user cannot walk elsewhere on the way");
+    }
+
     private RoomUnit petUnit(String name) {
         RoomUnit unit = mock(RoomUnit.class);
         when(unit.getRoomUnitType()).thenReturn(RoomUnitType.PET);
@@ -858,6 +880,11 @@ class WiredOfficialBoxesTest {
     private static WiredEffectUserWalkToFurni newWalk() {
         return new WiredEffectUserWalkToFurni(
                 id(), 1, base("wf_act_user_walk_to_furni", WiredEffectUserWalkToFurni.class), "", 0, 0);
+    }
+
+    private static WiredEffectUserWalkToFurni newUninterruptedWalk() {
+        return new WiredEffectUserWalkToFurni(
+                id(), 1, base("wf_act_walkuser_alone", WiredEffectUserWalkToFurni.class), "", 0, 0);
     }
 
     private static WiredEffectPetMove newPet() {
