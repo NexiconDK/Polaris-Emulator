@@ -43,7 +43,8 @@ class RewardTracksPrizeSpriteTest {
     private static ByteBuf compose(RewardTracksComposer.Prize prize) {
         RewardTracksComposer.Track track = new RewardTracksComposer.Track(
                 "season_1", "blue", 0, false, 0, 0, 0, 0, false, false, false, List.of(), List.of(prize));
-        ByteBuf payload = new RewardTracksComposer(false, List.of(track), false).compose().get();
+        ByteBuf payload =
+                new RewardTracksComposer(false, List.of(track), false).compose().get();
 
         payload.skipBytes(4);
         assertEquals(Outgoing.RewardTracksComposer, payload.readUnsignedShort());
