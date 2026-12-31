@@ -86,13 +86,23 @@ public class RewardTracksComposer extends MessageComposer {
         public void serialize(ServerMessage message) {
             message.appendString(this.id);
             message.appendInt(this.requiredPoints);
-            message.appendShort(this.productItemTypeId);
+            message.appendShort(wireProductItemTypeId(this.productItemTypeId));
             message.appendString(this.rewardTypeId);
             message.appendString(this.extraParams);
             message.appendInt(this.rewardAmount);
             message.appendBoolean(this.premium);
             message.appendBoolean(this.available);
             message.appendBoolean(this.claimed);
+        }
+
+        /**
+         * The field is a signed short on the wire. A furni whose sprite id does not fit (hotels with their own furni
+         * often number them above 32767) travels as 0 instead of failing the whole packet; its "s:"/"i:" name stays
+         * in extraParams.
+         */
+        static int wireProductItemTypeId(int productItemTypeId) {
+            if (productItemTypeId < Short.MIN_VALUE || productItemTypeId > Short.MAX_VALUE) return 0;
+            return productItemTypeId;
         }
     }
 
