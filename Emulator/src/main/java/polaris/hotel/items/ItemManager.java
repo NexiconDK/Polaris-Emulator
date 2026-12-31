@@ -492,6 +492,9 @@ import polaris.hotel.items.interactions.wiredofficial.WiredEffectCineMoveCamera;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectCineSpeech;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectCineStopCamera;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectCineZoomCamera;
+import polaris.hotel.items.interactions.wiredofficial.WiredEffectClickThrough;
+import polaris.hotel.items.interactions.wiredofficial.WiredEffectFurniVisibility;
+import polaris.hotel.items.interactions.wiredofficial.WiredEffectGameMode;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectGiveUserEffect;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectGiveUserEffectSandbox;
 import polaris.hotel.items.interactions.wiredofficial.WiredEffectInviteToGroup;
@@ -1327,6 +1330,27 @@ public class ItemManager {
         this.interactionsList.add(
                 new ItemInteraction("wf_cnd_cine_no_camera_control", WiredConditionNoCameraControl.class));
         this.interactionsList.add(new ItemInteraction("wf_trg_cine_skip_camera", WiredTriggerSkipCamera.class));
+
+        // HabHeights' custom boxes, under the furni names they have on that hotel. Most are variants of boxes we
+        // have: the box reads its own furni name (see each class) for the part where the two differ.
+        this.interactionsList.add(new ItemInteraction("wf_act_give_pointss", WiredEffectGivePointsHighscore.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_tilss", WiredEffectMoveFurniAway.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_move_rotnoz", WiredEffectFurniToFurni.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_collide_upper", WiredEffectFurniVisibility.class));
+        this.interactionsList.add(
+                new ItemInteraction("wf_act_remove_furni_inventory", WiredEffectFurniVisibility.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_walkuser_alone", WiredEffectUserWalkToFurni.class));
+        this.interactionsList.add(
+                new ItemInteraction("wf_act_match_pos_noslide_cstm", WiredEffectMoveRotateFurni.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_execute_stack_one", WiredEffectTriggerStacks.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_gamemode_on", WiredEffectGameMode.class));
+        this.interactionsList.add(new ItemInteraction("wf_act_gamemode_off", WiredEffectGameMode.class));
+        this.interactionsList.add(new ItemInteraction("wf_cnd_furnis_co_nnect", WiredConditionFurniHaveFurni.class));
+        this.interactionsList.add(new ItemInteraction("wf_cnd_select_furni_state", WiredConditionSameHeight.class));
+        this.interactionsList.add(new ItemInteraction("wf_cnd_user_folow_po", WiredConditionUserInRange.class));
+        this.interactionsList.add(new ItemInteraction("wf_cnd_user_folow_ne", WiredConditionUserNotInRange.class));
+        this.interactionsList.add(new ItemInteraction("wfactclickthroughusereffecton", WiredEffectClickThrough.class));
+        this.interactionsList.add(new ItemInteraction("wfactclickthroughusereffectoff", WiredEffectClickThrough.class));
     }
 
     public void addItemInteraction(ItemInteraction itemInteraction) {

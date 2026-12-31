@@ -316,6 +316,8 @@ polaris.hotel.items.interactions.wiredofficial.WiredEffectCineMoveCamera | EFFEC
 polaris.hotel.items.interactions.wiredofficial.WiredEffectCineSpeech | EFFECT | type=SHOW_MESSAGE | actor=true | execute=OK
 polaris.hotel.items.interactions.wiredofficial.WiredEffectCineStopCamera | EFFECT | type=SHOW_MESSAGE | actor=true | execute=OK
 polaris.hotel.items.interactions.wiredofficial.WiredEffectCineZoomCamera | EFFECT | type=SHOW_MESSAGE | actor=true | execute=OK
+polaris.hotel.items.interactions.wiredofficial.WiredEffectFurniVisibility | EFFECT | type=CHASE | actor=true | execute=OK
+polaris.hotel.items.interactions.wiredofficial.WiredEffectGameMode | EFFECT | type=RESET_TIMERS | actor=true | execute=OK
 polaris.hotel.items.interactions.wiredofficial.WiredEffectGiveUserEffect | EFFECT | type=EFFECT_ID | actor=true | execute=OK
 polaris.hotel.items.interactions.wiredofficial.WiredEffectGiveUserEffectSandbox | EFFECT | type=EFFECT_ID | actor=true | execute=OK
 polaris.hotel.items.interactions.wiredofficial.WiredEffectInviteToGroup | EFFECT | type=SHOW_MESSAGE | actor=true | execute=OK

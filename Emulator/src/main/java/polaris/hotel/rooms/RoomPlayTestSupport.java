@@ -1,5 +1,8 @@
 package polaris.hotel.rooms;
 
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 import polaris.hotel.items.FurnitureUsagePolicy;
 import polaris.hotel.permissions.Permission;
 import polaris.hotel.users.User;
@@ -19,9 +22,38 @@ import polaris.hotel.users.UserStats;
  *
  * <p>Ownership, staff tools, room settings, kicking and banning and the wired menu (its own
  * permissions) stay as they are.
+ *
+ * <p>The game mode WIRED boxes turn the same mode on for one visit: it lives on the avatar the user
+ * has in the room, so leaving the room ends it, and the free furni movements permission does not lift it
+ * (a game cannot be played around by whoever may move furni).
  */
 public final class RoomPlayTestSupport {
+    /** Avatars a game mode box put in game mode; a new visit is a new avatar, so it starts without. */
+    private static final Map<RoomUnit, Boolean> WIRED_GAME_MODE = Collections.synchronizedMap(new WeakHashMap<>());
+
     private RoomPlayTestSupport() {}
+
+    /** Whether a game mode box has the user in game mode for this visit. */
+    public static boolean isWiredGameMode(User user) {
+        RoomUnit unit = user != null ? user.getRoomUnit() : null;
+        return unit != null && WIRED_GAME_MODE.containsKey(unit);
+    }
+
+    /**
+     * Turns the game mode boxes' mode on or off for the user's current visit and sends the rights the room
+     * now reports. Returns false when nothing changed.
+     */
+    public static boolean setWiredGameMode(User user, boolean on) {
+        RoomUnit unit = user != null ? user.getRoomUnit() : null;
+        if (unit == null) {
+            return false;
+        }
+        boolean changed = on ? WIRED_GAME_MODE.put(unit, Boolean.TRUE) == null : WIRED_GAME_MODE.remove(unit) != null;
+        if (changed) {
+            onPlayTestModeChanged(user);
+        }
+        return changed;
+    }
 
     /** The user's playtest switch, as the last saved wired menu preferences left it. */
     public static boolean isPlayTestMode(User user) {
@@ -30,7 +62,7 @@ public final class RoomPlayTestSupport {
         }
 
         UserStats stats = user.getUserStats();
-        return stats != null && stats.isPlayTestMode();
+        return (stats != null && stats.isPlayTestMode()) || isWiredGameMode(user);
     }
 
     /**
@@ -43,7 +75,7 @@ public final class RoomPlayTestSupport {
 
     /** True when playtest refuses moving, rotating, picking up and rights-only use for this user. */
     public static boolean isRestricted(User user) {
-        return isPlayTestMode(user) && !hasFreeFurniMovementsMode(user);
+        return (isPlayTestMode(user) && !hasFreeFurniMovementsMode(user)) || isWiredGameMode(user);
     }
 
     /**

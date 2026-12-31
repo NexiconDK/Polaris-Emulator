@@ -20,6 +20,7 @@ import polaris.hotel.wired.WiredEffectType;
 import polaris.hotel.wired.core.WiredContext;
 import polaris.hotel.wired.core.WiredManager;
 import polaris.hotel.wired.core.WiredSourceUtil;
+import polaris.hotel.wired.highscores.WiredHighscoreDataEntry;
 import polaris.hotel.wired.highscores.WiredHighscoreManager;
 import polaris.messages.ServerMessage;
 
@@ -37,9 +38,15 @@ import polaris.messages.ServerMessage;
  * user-source selector - so it needs no new client window. The amount is capped per firing by
  * {@link WiredNumericInputGuard#maxRewardAmount()}; a leaderboard position is not currency, so it is
  * not behind the reward permission.
+ *
+ * <p>Registered as {@code wf_act_give_pointss} it is HabHeights' "Add/Remove Scoreboard Points": the amount may
+ * also be negative, which takes points away from the users' existing rows and never below zero; a user without a
+ * row loses nothing.
  */
 public class WiredEffectGivePointsHighscore extends InteractionWiredEffect {
     public static final WiredEffectType type = WiredEffectType.EFFECT_AMOUNT;
+    /** The furni names whose amount may be negative (points taken away). */
+    private static final java.util.Set<String> SIGNED_NAMES = java.util.Set.of("wf_act_give_pointss");
 
     private int amount = 0;
     private int userSource = WiredSourceUtil.SOURCE_TRIGGER;
@@ -82,11 +89,34 @@ public class WiredEffectGivePointsHighscore extends InteractionWiredEffect {
         }
     }
 
+    /** Whether this box may take points away (the add/remove variant). */
+    private boolean isSigned() {
+        Item base = this.getBaseItem();
+        return base != null
+                && base.getInteractionType() != null
+                && SIGNED_NAMES.contains(base.getInteractionType().getName());
+    }
+
+    /** A signed amount within the reward cap either way, or 0 when it is not a number. */
+    private static int parseSignedAmount(String value) {
+        int max = WiredNumericInputGuard.maxRewardAmount();
+        try {
+            int parsed = Integer.parseInt(value == null ? "" : value.trim());
+            return parsed < 0
+                    ? -WiredNumericInputGuard.clampAmount(-parsed, max)
+                    : WiredNumericInputGuard.clampAmount(parsed, max);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     @Override
     public boolean saveData(WiredSettings settings, GameClient gameClient) {
-        int nextAmount = WiredNumericInputGuard.parsePositiveAmount(
-                settings.getStringParam(), WiredNumericInputGuard.maxRewardAmount());
-        if (nextAmount <= 0) {
+        int nextAmount = this.isSigned()
+                ? parseSignedAmount(settings.getStringParam())
+                : WiredNumericInputGuard.parsePositiveAmount(
+                        settings.getStringParam(), WiredNumericInputGuard.maxRewardAmount());
+        if (nextAmount == 0 || (nextAmount < 0 && !this.isSigned())) {
             return false;
         }
 
@@ -107,7 +137,8 @@ public class WiredEffectGivePointsHighscore extends InteractionWiredEffect {
     @Override
     public void execute(WiredContext ctx) {
         Room room = ctx.room();
-        if (room == null || this.amount <= 0 || room.getRoomSpecialTypes() == null) return;
+        if (room == null || this.amount == 0 || room.getRoomSpecialTypes() == null) return;
+        if (this.amount < 0 && !this.isSigned()) return;
 
         List<Integer> userIds = new ArrayList<>();
         for (RoomUnit unit : WiredSourceUtil.resolveUsers(ctx, this.userSource)) {
@@ -135,11 +166,30 @@ public class WiredEffectGivePointsHighscore extends InteractionWiredEffect {
             // with the same ten points instead of once with fifty, and no way to reach a total at
             // all. The official give-score box accumulates too - it just does it inside the game and
             // writes once when the game ends, which is the path this box exists to work without.
-            highscores.addScore(item.getId(), userIds, this.amount, now);
+            int change = this.amount > 0
+                    ? this.amount
+                    : -Math.min(-this.amount, currentScore(highscores, item.getId(), userIds));
+            if (change == 0) continue;
+            highscores.addScore(item.getId(), userIds, change, now);
 
             ((InteractionWiredHighscore) item).reloadData();
             room.updateItem(item);
         }
+    }
+
+    /** The score the users' row on a board has now; 0 without a row (nothing to take away). */
+    private static int currentScore(WiredHighscoreManager highscores, int itemId, List<Integer> userIds) {
+        List<WiredHighscoreDataEntry> entries = highscores.getEntriesForItemId(itemId);
+        if (entries == null) return 0;
+        java.util.Set<Integer> wanted = new java.util.HashSet<>(userIds);
+        synchronized (entries) {
+            for (WiredHighscoreDataEntry entry : entries) {
+                if (entry != null && new java.util.HashSet<>(entry.getUserIds()).equals(wanted)) {
+                    return Math.max(0, entry.getScore());
+                }
+            }
+        }
+        return 0;
     }
 
     @Override
@@ -160,7 +210,10 @@ public class WiredEffectGivePointsHighscore extends InteractionWiredEffect {
 
         if (data != null) {
             // The cap belongs to the box, not to the moment it was saved.
-            this.amount = WiredNumericInputGuard.clampAmount(data.amount, WiredNumericInputGuard.maxRewardAmount());
+            int max = WiredNumericInputGuard.maxRewardAmount();
+            this.amount = (data.amount < 0 && this.isSigned())
+                    ? -WiredNumericInputGuard.clampAmount(-data.amount, max)
+                    : WiredNumericInputGuard.clampAmount(data.amount, max);
             this.setDelay(WiredEffectPayloadGuard.delay(data.delay));
             this.userSource = data.userSource;
             return;

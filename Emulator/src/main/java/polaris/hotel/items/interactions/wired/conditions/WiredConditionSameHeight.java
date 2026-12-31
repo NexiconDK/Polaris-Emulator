@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import polaris.Emulator;
 import polaris.hotel.items.Item;
 import polaris.hotel.items.interactions.InteractionWiredCondition;
@@ -64,7 +65,55 @@ public class WiredConditionSameHeight extends InteractionWiredCondition implemen
             return false;
         }
 
+        if (this.comparesTiles()) {
+            return this.quantifier == QUANTIFIER_ANY ? anyPairShareTile(targets) : allShareTile(targets);
+        }
+
         return this.quantifier == QUANTIFIER_ANY ? anyPairShareHeight(targets) : allShareHeight(targets);
+    }
+
+    /** The furni names that compare the tile the furni stand on instead of their height. */
+    private static final java.util.Set<String> TILE_NAMES = java.util.Set.of("wf_cnd_select_furni_state");
+
+    /**
+     * Whether this box is HabHeights' "Selected furni share the same location": the furni have to stand on one
+     * and the same tile, whatever their height.
+     */
+    private boolean comparesTiles() {
+        Item base = this.getBaseItem();
+        return base != null
+                && base.getInteractionType() != null
+                && TILE_NAMES.contains(base.getInteractionType().getName());
+    }
+
+    /** True when every target stands on one and the same tile. */
+    static boolean allShareTile(List<UserItem> targets) {
+        UserItem reference = null;
+        for (UserItem item : targets) {
+            if (item == null) {
+                continue;
+            }
+
+            if (reference == null) {
+                reference = item;
+            } else if (reference.getX() != item.getX() || reference.getY() != item.getY()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** True when at least two targets stand on the same tile. */
+    static boolean anyPairShareTile(List<UserItem> targets) {
+        Set<Long> seen = new HashSet<>();
+        for (UserItem item : targets) {
+            if (item != null && !seen.add(((long) item.getX() << 32) | (item.getY() & 0xffffffffL))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
