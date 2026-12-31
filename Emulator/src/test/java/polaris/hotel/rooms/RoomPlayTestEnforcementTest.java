@@ -810,6 +810,34 @@ class RoomPlayTestEnforcementTest {
         verify(room, never()).refreshRightsForUser(any());
     }
 
+    @Test
+    void switchingPlaytestOffEndsGameModeForWhoeverMayChangeTheWired() throws Exception {
+        Room room = room();
+        Actor builder = new Actor(false, false, room);
+        when(room.canModifyWired(builder.user)).thenReturn(true);
+        RoomPlayTestSupport.setWiredGameMode(builder.user, true);
+
+        builder.handle(new SaveWiredMenuSettingsEvent(), preferences(false));
+
+        assertFalse(RoomPlayTestSupport.isWiredGameMode(builder.user));
+        assertFalse(RoomPlayTestSupport.isRestricted(builder.user));
+    }
+
+    @Test
+    void aPlayerWhoMayNotChangeTheWiredStaysInGameMode() throws Exception {
+        Room room = room();
+        Actor player = new Actor(false, false, room);
+        RoomPlayTestSupport.setWiredGameMode(player.user, true);
+
+        try {
+            player.handle(new SaveWiredMenuSettingsEvent(), preferences(false));
+
+            assertTrue(RoomPlayTestSupport.isWiredGameMode(player.user));
+        } finally {
+            RoomPlayTestSupport.setWiredGameMode(player.user, false);
+        }
+    }
+
     private static Packet preferences(boolean playTest) {
         return new Packet()
                 .bool(true)
