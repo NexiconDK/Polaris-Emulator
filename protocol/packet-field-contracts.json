@@ -27613,60 +27613,6 @@
       ]
     },
     {
-      "name": "WIRED_CLICK_USER_RESPONSE",
-      "direction": "server_to_client",
-      "header": 9460,
-      "java": {
-        "symbol": "WiredClickUserResponseComposer",
-        "className": "WiredClickUserResponseComposer",
-        "path": "Emulator/src/main/java/polaris/messages/outgoing/wired/WiredClickUserResponseComposer.java"
-      },
-      "typescript": {
-        "symbol": "WIRED_CLICK_USER_RESPONSE",
-        "className": "WiredClickUserResponseParser",
-        "path": "packages/communication/src/messages/parser/roomevents/WiredClickUserResponseParser.ts"
-      },
-      "fields": [
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": "_index"
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": "_openMenu"
-        },
-        {
-          "kind": "optional",
-          "controller": "bytesAvailable",
-          "fields": [
-            {
-              "kind": "list",
-              "countType": "int",
-              "item": [
-                {
-                  "kind": "scalar",
-                  "type": "int",
-                  "name": "id"
-                },
-                {
-                  "kind": "scalar",
-                  "type": "string",
-                  "name": "text"
-                },
-                {
-                  "kind": "scalar",
-                  "type": "boolean",
-                  "name": "enabled"
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
       "name": "WIRED_VARIABLE_HOLDERS_PAGE",
       "direction": "server_to_client",
       "header": 9461,
@@ -35584,6 +35530,22 @@
         "path": "packages/communication/src/messages/parser/soundboard/SoundboardCatalogParser.ts"
       },
       "reason": "Java analyzer: Data-dependent packet operations in ForEachStmt inside composeInternal; TypeScript analyzer: Data-dependent packet operations in ForStatement inside parse"
+    },
+    {
+      "name": "WIRED_CLICK_USER_RESPONSE",
+      "direction": "server_to_client",
+      "header": 9460,
+      "java": {
+        "symbol": "WiredClickUserResponseComposer",
+        "className": "WiredClickUserResponseComposer",
+        "path": "Emulator/src/main/java/polaris/messages/outgoing/wired/WiredClickUserResponseComposer.java"
+      },
+      "typescript": {
+        "symbol": "WIRED_CLICK_USER_RESPONSE",
+        "className": "WiredClickUserResponseParser",
+        "path": "packages/communication/src/messages/parser/roomevents/WiredClickUserResponseParser.ts"
+      },
+      "reason": "Pre-existing wire mismatch requires runtime protocol decision: Java [int, boolean, list\u003cint:[int, string, boolean]\u003e] versus TypeScript [int, boolean, optional\u003cbytesAvailable:[list\u003cint:[int, string, boolean]\u003e]\u003e]"
     },
     {
       "name": "WIRED_VARIABLE_HOLDERS",

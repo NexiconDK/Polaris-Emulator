@@ -70,5 +70,11 @@
         "header": 1702,
         "name": "GROUP_INFO",
         "reason": "The server always sends the member maximum and the owner-only invitation flag after the original fields, and the renderer reads them only while bytes are available, so it accepts older servers. The manifest cannot express that."
+    },
+    {
+        "direction": "server_to_client",
+        "header": 9460,
+        "name": "WIRED_CLICK_USER_RESPONSE",
+        "reason": "Upstream's composer (Polaris 4.2.156) adds the WIRED context menu rows after the index and the menu flag; the renderer reads them only while bytes are available, which this repository's verifier cannot match, so the packet is a wire-mismatch exemption listed in packet-wire-mismatch-baseline.json."
     }
 ]
