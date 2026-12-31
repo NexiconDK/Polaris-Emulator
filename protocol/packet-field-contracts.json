@@ -2732,6 +2732,17 @@
           "kind": "scalar",
           "type": "int",
           "name": "chatBubble"
+        },
+        {
+          "kind": "optional",
+          "controller": "fontSize",
+          "fields": [
+            {
+              "kind": "scalar",
+              "type": "int",
+              "name": "fontSize"
+            }
+          ]
         }
       ]
     },
@@ -16544,6 +16555,11 @@
           "kind": "scalar",
           "type": "int",
           "name": ""
+        },
+        {
+          "kind": "scalar",
+          "type": "int",
+          "name": ""
         }
       ]
     },
@@ -19397,118 +19413,6 @@
         {
           "kind": "scalar",
           "type": "string",
-          "name": ""
-        }
-      ]
-    },
-    {
-      "name": "GROUP_INFO",
-      "direction": "server_to_client",
-      "header": 1702,
-      "java": {
-        "symbol": "GuildInfoComposer",
-        "className": "GuildInfoComposer",
-        "path": "Emulator/src/main/java/polaris/messages/outgoing/guilds/GuildInfoComposer.java"
-      },
-      "typescript": {
-        "symbol": "GROUP_INFO",
-        "className": "GroupInformationParser",
-        "path": "packages/communication/src/messages/parser/group/GroupInformationParser.ts"
-      },
-      "fields": [
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "string",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "int",
-          "name": ""
-        },
-        {
-          "kind": "scalar",
-          "type": "boolean",
           "name": ""
         }
       ]
@@ -33242,6 +33146,22 @@
         "path": "packages/communication/src/messages/parser/room/unit/RoomUnitStatusParser.ts"
       },
       "reason": "Java analyzer: Data-dependent packet operations in IfStmt inside composeInternal; TypeScript analyzer: Data-dependent packet operations in WhileStatement inside parse"
+    },
+    {
+      "name": "GROUP_INFO",
+      "direction": "server_to_client",
+      "header": 1702,
+      "java": {
+        "symbol": "GuildInfoComposer",
+        "className": "GuildInfoComposer",
+        "path": "Emulator/src/main/java/polaris/messages/outgoing/guilds/GuildInfoComposer.java"
+      },
+      "typescript": {
+        "symbol": "GROUP_INFO",
+        "className": "GroupInformationParser",
+        "path": "packages/communication/src/messages/parser/group/GroupInformationParser.ts"
+      },
+      "reason": "TypeScript analyzer: Data-dependent packet operations in IfStatement inside parse"
     },
     {
       "name": "FURNITURE_ALIASES",
