@@ -344,24 +344,47 @@ public class ProfileImageHttpHandler extends ChannelInboundHandlerAdapter {
         sendJson(ctx, req, HttpResponseStatus.OK, body);
     }
 
+    /**
+     * The options of the customiser: for each listed id why this user may not pick it ('' when they may), and under
+     * "requirements" what the id asks of anyone ("hc", "ambassador" or "rank"), so a client can mark the VIP and HC
+     * picks for the players who have them too. Clients that do not know "requirements" read the rest as before.
+     */
     static JsonObject options(InfostandBackgroundManager manager, User user) {
         JsonObject body = result(true, "ok");
         boolean enforced = manager != null && manager.isEnforced();
         body.addProperty("enforced", enforced);
 
         JsonObject categories = new JsonObject();
+        JsonObject requirements = new JsonObject();
         if (enforced) {
             for (Category category : Category.values()) {
                 JsonObject listed = new JsonObject();
-                for (Integer id : manager.entries(category).keySet()) {
-                    String reason = user == null ? "offline" : manager.denialReason(user, category, id);
-                    listed.addProperty(Integer.toString(id), reason == null ? "" : reason);
+                JsonObject required = new JsonObject();
+                Map<Integer, InfostandBackgroundManager.Entry> entries = manager.entries(category);
+                for (Map.Entry<Integer, InfostandBackgroundManager.Entry> entry : entries.entrySet()) {
+                    String id = Integer.toString(entry.getKey());
+                    String reason = user == null ? "offline" : manager.denialReason(user, category, entry.getKey());
+                    listed.addProperty(id, reason == null ? "" : reason);
+                    String requirement = requirement(entry.getValue());
+                    if (requirement != null) required.addProperty(id, requirement);
                 }
                 categories.add(category.dbValue, listed);
+                requirements.add(category.dbValue, required);
             }
         }
         body.add("categories", categories);
+        body.add("requirements", requirements);
         return body;
+    }
+
+    /** What an id asks of anyone, as the denial reasons name it; null when every player may pick it. */
+    static String requirement(InfostandBackgroundManager.Entry entry) {
+        if (entry == null) return null;
+        if (entry.isHcOnly) return "hc";
+        if (entry.isAmbassadorOnly) return "ambassador";
+        // Rank 1 is every player's rank, so only a higher minimum asks for something.
+        if (entry.minRank > 1) return "rank";
+        return null;
     }
 
     private void serveFile(ChannelHandlerContext ctx, FullHttpRequest req, String fileName) throws IOException {
