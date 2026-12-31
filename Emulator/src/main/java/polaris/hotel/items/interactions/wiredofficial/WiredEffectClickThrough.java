@@ -92,7 +92,8 @@ public class WiredEffectClickThrough extends InteractionWiredEffect {
         List<Integer> invalidTriggers = new ArrayList<>();
         if (this.requiresTriggeringUser() && room != null && room.getRoomSpecialTypes() != null) {
             for (InteractionWiredTrigger trigger : room.getRoomSpecialTypes().getTriggers(this.getX(), this.getY())) {
-                if (!trigger.isTriggeredByRoomUnit()) invalidTriggers.add(trigger.getBaseItem().getSpriteId());
+                if (!trigger.isTriggeredByRoomUnit())
+                    invalidTriggers.add(trigger.getBaseItem().getSpriteId());
             }
         }
         message.appendInt(invalidTriggers.size());

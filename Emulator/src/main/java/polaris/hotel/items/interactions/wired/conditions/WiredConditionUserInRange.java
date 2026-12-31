@@ -72,9 +72,8 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
         List<RoomTile> origins = new java.util.ArrayList<>();
         if (this.measuresFromPicks() && !this.picks.isEmpty()) {
             for (UserItem pick : this.picks) {
-                RoomTile tile = room.getUserItem(pick.getId()) != null
-                        ? layout.getTile(pick.getX(), pick.getY())
-                        : null;
+                RoomTile tile =
+                        room.getUserItem(pick.getId()) != null ? layout.getTile(pick.getX(), pick.getY()) : null;
                 if (tile != null) origins.add(tile);
             }
         } else {
@@ -96,8 +95,7 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
                     .anyMatch(unit -> origins.stream().anyMatch(origin -> this.isInsideRange(origin, unit)));
         }
 
-        return targets.stream()
-                .allMatch(unit -> origins.stream().anyMatch(origin -> this.isInsideRange(origin, unit)));
+        return targets.stream().allMatch(unit -> origins.stream().anyMatch(origin -> this.isInsideRange(origin, unit)));
     }
 
     @Deprecated

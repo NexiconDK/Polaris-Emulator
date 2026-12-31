@@ -12,6 +12,7 @@ import polaris.hotel.items.interactions.InteractionWiredTrigger;
 import polaris.hotel.items.interactions.wired.WiredInputGuard;
 import polaris.hotel.items.interactions.wired.WiredSettings;
 import polaris.hotel.rooms.Room;
+import polaris.hotel.rooms.RoomPlayTestSupport;
 import polaris.hotel.rooms.RoomUnit;
 import polaris.hotel.users.User;
 import polaris.hotel.wired.WiredEffectType;
@@ -20,7 +21,6 @@ import polaris.hotel.wired.core.WiredManager;
 import polaris.hotel.wired.core.WiredSourceUtil;
 import polaris.messages.ServerMessage;
 import polaris.messages.incoming.wired.WiredSaveException;
-import polaris.hotel.rooms.RoomPlayTestSupport;
 
 /**
  * HabHeights' "Game Mode ON" and "Game Mode OFF": while it is on, the users the stack runs for (the room owner
@@ -43,8 +43,7 @@ public class WiredEffectGameMode extends InteractionWiredEffect {
         super(set, baseItem);
     }
 
-    public WiredEffectGameMode(
-            int id, int userId, Item item, String extradata, int limitedStack, int limitedSells) {
+    public WiredEffectGameMode(int id, int userId, Item item, String extradata, int limitedStack, int limitedSells) {
         super(id, userId, item, extradata, limitedStack, limitedSells);
     }
 
@@ -87,7 +86,8 @@ public class WiredEffectGameMode extends InteractionWiredEffect {
         List<Integer> invalidTriggers = new ArrayList<>();
         if (this.requiresTriggeringUser() && room != null && room.getRoomSpecialTypes() != null) {
             for (InteractionWiredTrigger trigger : room.getRoomSpecialTypes().getTriggers(this.getX(), this.getY())) {
-                if (!trigger.isTriggeredByRoomUnit()) invalidTriggers.add(trigger.getBaseItem().getSpriteId());
+                if (!trigger.isTriggeredByRoomUnit())
+                    invalidTriggers.add(trigger.getBaseItem().getSpriteId());
             }
         }
         message.appendInt(invalidTriggers.size());
