@@ -42,6 +42,10 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
     private double radius = 0.0D;
     private int userSource = WiredSourceUtil.SOURCE_TRIGGER;
     private int quantifier = QUANTIFIER_ALL;
+    /** Furni the picks variant measures from (HabHeights' "check range from selected furniture"). */
+    private final java.util.Set<UserItem> picks = new java.util.concurrent.CopyOnWriteArraySet<>();
+    /** The furni names that measure from picked furni instead of the furni that triggered. */
+    private static final java.util.Set<String> PICK_NAMES = java.util.Set.of("wf_cnd_user_folow_po");
 
     public WiredConditionUserInRange(ResultSet set, Item baseItem) throws SQLException {
         super(set, baseItem);
@@ -64,13 +68,21 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
             return false;
         }
 
-        UserItem triggerItem = ctx.triggerItem();
-        if (triggerItem == null) {
-            return false;
+        // The picks variant measures from its picked furni when it has any; otherwise from the furni that triggered.
+        List<RoomTile> origins = new java.util.ArrayList<>();
+        if (this.measuresFromPicks() && !this.picks.isEmpty()) {
+            for (UserItem pick : this.picks) {
+                RoomTile tile = room.getUserItem(pick.getId()) != null
+                        ? layout.getTile(pick.getX(), pick.getY())
+                        : null;
+                if (tile != null) origins.add(tile);
+            }
+        } else {
+            UserItem triggerItem = ctx.triggerItem();
+            RoomTile tile = triggerItem != null ? layout.getTile(triggerItem.getX(), triggerItem.getY()) : null;
+            if (tile != null) origins.add(tile);
         }
-
-        RoomTile origin = layout.getTile(triggerItem.getX(), triggerItem.getY());
-        if (origin == null) {
+        if (origins.isEmpty()) {
             return false;
         }
 
@@ -80,10 +92,12 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
         }
 
         if (this.quantifier == QUANTIFIER_ANY) {
-            return targets.stream().anyMatch(unit -> this.isInsideRange(origin, unit));
+            return targets.stream()
+                    .anyMatch(unit -> origins.stream().anyMatch(origin -> this.isInsideRange(origin, unit)));
         }
 
-        return targets.stream().allMatch(unit -> this.isInsideRange(origin, unit));
+        return targets.stream()
+                .allMatch(unit -> origins.stream().anyMatch(origin -> this.isInsideRange(origin, unit)));
     }
 
     @Deprecated
@@ -94,13 +108,17 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
 
     @Override
     public String getWiredData() {
+        List<Integer> pickIds = this.measuresFromPicks()
+                ? this.picks.stream().map(UserItem::getId).toList()
+                : null;
         return WiredManager.getGson()
-                .toJson(new JsonData(
-                        this.comparison, this.formatRadius(this.radius), this.userSource, this.quantifier));
+                .toJson(new JsonData(this.comparison, this.formatRadius(this.radius), this.userSource, this.quantifier)
+                        .withPicks(pickIds));
     }
 
     @Override
     public void loadWiredData(ResultSet set, Room room) throws SQLException {
+        this.picks.clear();
         this.comparison = COMPARISON_EQUAL;
         this.radius = 0.0D;
         this.userSource = WiredSourceUtil.SOURCE_TRIGGER;
@@ -127,14 +145,29 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
         this.radius = this.parseRadiusOrDefault(data.radius);
         this.userSource = this.normalizeUserSource(data.userSource);
         this.quantifier = this.normalizeQuantifier(data.quantifier);
+        if (this.measuresFromPicks() && data.itemIds != null && room != null) {
+            for (Integer id : data.itemIds) {
+                UserItem pick = id != null ? room.getUserItem(id) : null;
+                if (pick != null) this.picks.add(pick);
+            }
+        }
     }
 
     @Override
     public void onPickUp() {
+        this.picks.clear();
         this.comparison = COMPARISON_EQUAL;
         this.radius = 0.0D;
         this.userSource = WiredSourceUtil.SOURCE_TRIGGER;
         this.quantifier = QUANTIFIER_ALL;
+    }
+
+    /** Whether this box is the variant that measures from its picked furni. */
+    private boolean measuresFromPicks() {
+        Item base = this.getBaseItem();
+        return base != null
+                && base.getInteractionType() != null
+                && PICK_NAMES.contains(base.getInteractionType().getName());
     }
 
     @Override
@@ -146,7 +179,12 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
     public void serializeWiredData(ServerMessage message, Room room) {
         message.appendBoolean(false);
         message.appendInt(WiredManager.MAXIMUM_FURNI_SELECTION);
-        message.appendInt(0);
+        List<UserItem> shownPicks = new java.util.ArrayList<>();
+        for (UserItem pick : this.picks) {
+            if (room != null && room.getUserItem(pick.getId()) != null) shownPicks.add(pick);
+        }
+        message.appendInt(shownPicks.size());
+        for (UserItem pick : shownPicks) message.appendInt(pick.getId());
 
         message.appendInt(this.getBaseItem().getSpriteId());
         message.appendInt(this.getId());
@@ -162,6 +200,15 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
 
     @Override
     public boolean saveData(WiredSettings settings) {
+        this.picks.clear();
+        if (this.measuresFromPicks()) {
+            Room room = settings.getRoom();
+            int[] ids = settings.getFurniIds();
+            for (int i = 0; room != null && i < ids.length && i < WiredManager.MAXIMUM_FURNI_SELECTION; i++) {
+                UserItem pick = room.getUserItem(ids[i]);
+                if (pick != null) this.picks.add(pick);
+            }
+        }
         int[] params = settings.getIntParams();
         this.comparison = (params.length > 0) ? this.normalizeComparison(params[0]) : COMPARISON_EQUAL;
         this.userSource = (params.length > 1) ? this.normalizeUserSource(params[1]) : WiredSourceUtil.SOURCE_TRIGGER;
@@ -242,12 +289,19 @@ public class WiredConditionUserInRange extends InteractionWiredCondition impleme
         String radius;
         int userSource;
         int quantifier;
+        /** Only the picks variant writes them; the others leave the field out. */
+        List<Integer> itemIds;
 
         public JsonData(int comparison, String radius, int userSource, int quantifier) {
             this.comparison = comparison;
             this.radius = radius;
             this.userSource = userSource;
             this.quantifier = quantifier;
+        }
+
+        JsonData withPicks(List<Integer> ids) {
+            this.itemIds = ids;
+            return this;
         }
     }
 

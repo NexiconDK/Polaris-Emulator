@@ -125,7 +125,8 @@ public class WiredEffectMoveRotateFurni extends InteractionWiredEffect implement
                                                         : 0))));
             }
 
-            boolean slideAnimation = item.getRotation() == newRotation;
+            // The instant variant (HabHeights' "Instant Move/Rotate") never slides: the furni is just there.
+            boolean slideAnimation = item.getRotation() == newRotation && !this.isInstant();
 
             FurnitureMovementError furniMoveTest =
                     WiredMoveCarryHelper.getMovementError(room, this, item, newLocation, newRotation, ctx);
@@ -409,6 +410,17 @@ public class WiredEffectMoveRotateFurni extends InteractionWiredEffect implement
      * @param item UserItem
      * @return new rotation
      */
+    /** The furni names that move without sliding. */
+    private static final Set<String> INSTANT_NAMES = Set.of("wf_act_match_pos_noslide_cstm");
+
+    /** Whether this box is the instant variant, which moves furni without the slide animation. */
+    private boolean isInstant() {
+        Item base = this.getBaseItem();
+        return base != null
+                && base.getInteractionType() != null
+                && INSTANT_NAMES.contains(base.getInteractionType().getName());
+    }
+
     private int getNewRotation(UserItem item) {
         // With the furni's directions from its asset, turn the way the client rotates it: to the next
         // direction it has in 45 degree order; without them, keep the old rules below.
